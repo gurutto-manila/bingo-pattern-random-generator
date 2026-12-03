@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BINGO LIVE — Electronic Bingo Display</title>
+    <meta
+      name="description"
+      content="BINGO LIVE — a 75-ball bingo pattern generator, number caller and electronic display for bingo event operators."
+    />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="assets/icons/bingo-ball.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/css/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#dashboard">Skip to dashboard</a>
+
+    <div class="banner" id="storageBanner" role="status" hidden></div>
+
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true">B</span>
+          <div>
+            <h1>BINGO <span>LIVE</span></h1>
+            <p>Electronic bingo display</p>
+          </div>
+        </div>
+
+        <div class="topbar__meta">
+          <span class="chip">
+            <span class="chip__label">Game</span>
+            <strong id="gameNumber">1</strong>
+          </span>
+          <span class="status-pill" id="statusPill">
+            <span class="status-pill__dot" aria-hidden="true"></span>
+            <span id="statusText">Setup</span>
+          </span>
+        </div>
+
+        <div class="topbar__actions">
+          <button type="button" class="btn" id="btnNewGame">New Game</button>
+          <button type="button" class="btn" id="btnSettings">Settings</button>
+          <button type="button" class="btn" id="btnPresentation" aria-pressed="false">
+            Presentation Mode
+          </button>
+          <button type="button" class="btn" id="btnFullscreen" aria-pressed="false">
+            Fullscreen
+          </button>
+        </div>
+      </header>
+
+      <main class="dashboard" id="dashboard">
+        <!-- Upper left: winning pattern -->
+        <section class="panel panel--pattern" aria-labelledby="patternHeading">
+          <div class="panel__head">
+            <h2 id="patternHeading">Winning Pattern</h2>
+            <span class="badge" id="lockBadge" data-locked="false">Setup open</span>
+          </div>
+
+          <div class="pattern-wrap">
+            <div class="pattern-grid" id="patternGrid" role="group" aria-label="Winning pattern grid"></div>
+          </div>
+
+          <p class="pattern-name" id="patternName">—</p>
+
+          <div class="pattern-meta">
+            <span><strong id="patternCount">0</strong> cells highlighted</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span id="patternRequirement">0 numbered matches</span>
+          </div>
+
+          <p class="hint" id="patternHint">Choose a pattern in the configuration panel.</p>
+        </section>
+
+        <!-- Upper centre: caller -->
+        <section class="panel panel--caller" aria-labelledby="callerHeading">
+          <div class="panel__head">
+            <h2 id="callerHeading">Current Ball</h2>
+            <div class="segmented segmented--sm" role="group" aria-label="Calling mode">
+              <button type="button" data-mode="manual">Manual</button>
+              <button type="button" data-mode="auto">Automatic</button>
+            </div>
+          </div>
+
+          <div class="ball" id="ball">
+            <div class="ball__inner">
+              <span class="ball__letter" id="ballLetter">–</span>
+              <span class="ball__number" id="ballNumber">–</span>
+            </div>
+          </div>
+
+          <div class="caller-controls" id="autoControls">
+            <button type="button" class="btn btn--accent btn--lg" id="btnNextBall">
+              Call Next Ball
+            </button>
+            <p class="hint">Press <kbd>Space</kbd> to draw the next ball.</p>
+          </div>
+
+          <form class="caller-controls" id="manualForm" autocomplete="off" novalidate>
+            <label class="label" for="manualNumber">Manual number</label>
+            <div class="manual-row">
+              <input
+                type="number"
+                id="manualNumber"
+                min="1"
+                max="75"
+                step="1"
+                inputmode="numeric"
+                placeholder="1–75"
+                aria-describedby="manualMessage"
+              />
+              <button type="submit" class="btn btn--accent" id="btnCallManual">Call</button>
+            </div>
+            <p class="hint" id="manualMessage" aria-live="polite">
+              Press <kbd>Enter</kbd> to confirm, or tap the number board.
+            </p>
+          </form>
+
+          <button type="button" class="btn btn--wide" id="btnStartGame">Start Game</button>
+        </section>
+
+        <!-- Upper right: game progress -->
+        <section class="panel panel--stats" aria-labelledby="statsHeading">
+          <div class="panel__head">
+            <h2 id="statsHeading">Game Progress</h2>
+            <span class="badge" id="modeBadge">Manual</span>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat">
+              <span class="stat__label">Total called</span>
+              <strong class="stat__value" id="statCalled">0</strong>
+            </div>
+            <div class="stat">
+              <span class="stat__label">Remaining</span>
+              <strong class="stat__value" id="statRemaining">75</strong>
+            </div>
+          </div>
+
+          <div
+            class="progress"
+            id="progressBar"
+            role="progressbar"
+            aria-label="Game progress"
+            aria-valuemin="0"
+            aria-valuemax="75"
+            aria-valuenow="0"
+          >
+            <div class="progress__fill" id="progressFill"></div>
+          </div>
+          <p class="progress__label" id="progressLabel">0 of 75 balls called</p>
+
+          <div class="recent">
+            <span class="label">Recent balls</span>
+            <div class="recent__list" id="recentList"></div>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn" id="btnUndo">Undo Last Call</button>
+            <button type="button" class="btn" id="btnHistory">Call History</button>
+          </div>
+          <button type="button" class="btn" id="btnValidateWinner">Validate Winner</button>
+          <button type="button" class="btn btn--danger-ghost" id="btnResetGame">
+            Reset Current Game
+          </button>
+        </section>
+
+        <!-- Middle: pattern configuration -->
+        <section class="panel panel--config" aria-labelledby="configHeading">
+          <h2 class="sr-only" id="configHeading">Pattern configuration</h2>
+
+          <div class="config-grid">
+            <div class="field">
+              <span class="label" id="sourceLabel">Pattern source</span>
+              <div class="segmented" role="group" aria-labelledby="sourceLabel" id="sourceGroup">
+                <button type="button" data-source="customRandom">Custom Random</button>
+                <button type="button" data-source="standard">Standard</button>
+                <button type="button" data-source="customManual">Custom Manual</button>
+              </div>
+            </div>
+
+            <div class="field" data-when="customRandom">
+              <label class="label" for="cellCount">Highlighted cells</label>
+              <div class="count-row">
+                <input
+                  type="number"
+                  id="cellCount"
+                  min="1"
+                  max="25"
+                  step="1"
+                  value="12"
+                  aria-describedby="countMessage"
+                />
+                <input
+                  type="range"
+                  id="cellCountRange"
+                  min="1"
+                  max="25"
+                  step="1"
+                  value="12"
+                  aria-label="Highlighted cell count slider"
+                />
+                <button type="button" class="btn btn--accent" id="btnGenerate">Generate Pattern</button>
+              </div>
+              <p class="hint" id="countMessage" aria-live="polite">1 to 25 cells.</p>
+            </div>
+
+            <div class="field" data-when="standard">
+              <label class="label" for="patternSelect">Standard pattern</label>
+              <div class="count-row">
+                <button type="button" class="btn btn--icon" id="btnPrevPattern" aria-label="Previous pattern">
+                  ‹
+                </button>
+                <select id="patternSelect"></select>
+                <button type="button" class="btn btn--icon" id="btnNextPattern" aria-label="Next pattern">
+                  ›
+                </button>
+                <button type="button" class="btn" id="btnRandomStandard">Random</button>
+                <button type="button" class="btn" id="btnGallery">Gallery</button>
+              </div>
+              <p class="hint">Standard shapes always keep their predefined cells.</p>
+            </div>
+
+            <div class="field" data-when="customManual">
+              <span class="label">Custom manual</span>
+              <div class="count-row">
+                <span class="hint" id="manualPatternHint">
+                  Click cells in the winning pattern to toggle them.
+                </span>
+                <button type="button" class="btn" id="btnSaveManualPattern">Save Pattern</button>
+              </div>
+            </div>
+
+            <div class="field field--switch">
+              <label class="switch" for="freeCenter">
+                <input type="checkbox" id="freeCenter" />
+                <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+                <span class="switch__label">Free Center</span>
+              </label>
+              <p class="hint" id="freeCenterHint">The centre cell is playable by every card.</p>
+            </div>
+
+            <div class="field field--lock">
+              <button type="button" class="btn btn--accent" id="btnLockPattern">Lock Pattern</button>
+              <p class="hint" id="configHint">Setup is open for changes.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom: master number board -->
+        <section class="panel panel--board" aria-labelledby="boardHeading">
+          <div class="panel__head">
+            <h2 id="boardHeading">Master Number Board</h2>
+            <ul class="legend" aria-label="Board legend">
+              <li><span class="legend__dot legend__dot--uncalled" aria-hidden="true"></span>Uncalled</li>
+              <li><span class="legend__dot legend__dot--called" aria-hidden="true"></span>Called</li>
+              <li><span class="legend__dot legend__dot--latest" aria-hidden="true"></span>Latest</li>
+            </ul>
+          </div>
+          <div
+            class="board"
+            id="board"
+            role="group"
+            aria-label="Master bingo number board, five rows of fifteen numbers"
+          ></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Confirm dialog -->
+    <div class="modal" id="modalConfirm" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog modal__dialog--sm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirmTitle"
+        aria-describedby="confirmBody"
+      >
+        <h2 id="confirmTitle">Confirm</h2>
+        <p id="confirmBody">Are you sure?</p>
+        <div class="modal__actions">
+          <button type="button" class="btn" data-close="true">Cancel</button>
+          <button type="button" class="btn btn--danger" id="confirmAccept">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Call history -->
+    <div class="modal" id="modalHistory" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="historyTitle"
+        aria-describedby="historySummary"
+      >
+        <h2 id="historyTitle">Call History</h2>
+        <p class="hint" id="historySummary">0 of 75 balls called.</p>
+        <div class="history">
+          <ol class="history__list" id="historyList"></ol>
+        </div>
+        <div class="modal__actions">
+          <button type="button" class="btn" id="btnExportJson">Export JSON</button>
+          <button type="button" class="btn" id="btnExportCsv">Export CSV</button>
+          <button type="button" class="btn" data-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pattern gallery -->
+    <div class="modal" id="modalGallery" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="galleryTitle"
+        aria-describedby="galleryHint"
+      >
+        <h2 id="galleryTitle">Standard Pattern Gallery</h2>
+        <p class="hint" id="galleryHint">Choose a predefined pattern. Shapes cannot be edited.</p>
+        <div class="gallery" id="galleryList"></div>
+        <div class="modal__actions">
+          <button type="button" class="btn" data-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Winner validation -->
+    <div class="modal" id="modalWinner" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="winnerTitle"
+        aria-describedby="winnerHint"
+      >
+        <h2 id="winnerTitle">Validate Winner</h2>
+        <p class="hint" id="winnerHint">
+          Enter the 25 numbers from the player's card. Every required position must already be
+          called — the master board alone is never enough.
+        </p>
+        <div class="winner__body">
+          <div class="pattern-wrap pattern-wrap--mini">
+            <div
+              class="pattern-grid pattern-grid--mini"
+              id="winnerPreview"
+              role="img"
+              aria-label="Locked winning pattern"
+            ></div>
+          </div>
+          <div class="card-entry" id="cardEntry" role="group" aria-label="Player card numbers"></div>
+        </div>
+        <p class="winner__result" id="winnerResult" role="status"></p>
+        <div class="modal__actions">
+          <button type="button" class="btn" id="btnClearCard">Clear card</button>
+          <button type="button" class="btn btn--accent" id="btnCheckCard">Check Card</button>
+          <button type="button" class="btn" data-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div class="modal" id="modalSettings" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <h2 id="settingsTitle">Settings</h2>
+        <div class="settings">
+          <label class="switch" for="soundToggle">
+            <input type="checkbox" id="soundToggle" />
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+            <span class="switch__label">Call sound</span>
+          </label>
+          <label class="switch" for="speechToggle">
+            <input type="checkbox" id="speechToggle" />
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+            <span class="switch__label">Speak each call (speech synthesis)</span>
+          </label>
+
+          <div class="shortcuts">
+            <h3>Keyboard shortcuts</h3>
+            <p class="hint">
+              Activate a shortcut, press the new key combination. Shortcuts never fire while typing
+              in an input.
+            </p>
+            <div class="shortcut-list" id="shortcutList"></div>
+            <button type="button" class="btn" id="btnResetShortcuts">Reset shortcuts</button>
+          </div>
+
+          <p class="hint">
+            Saved games live in this browser's LocalStorage only — they do not sync across devices.
+          </p>
+        </div>
+        <div class="modal__actions">
+          <button type="button" class="btn" data-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <noscript>
+      <p class="noscript">
+        BINGO LIVE needs JavaScript enabled to generate patterns and call numbers.
+      </p>
+    </noscript>
+
+    <script src="assets/js/patterns.js"></script>
+    <script src="assets/js/game.js"></script>
+    <script src="assets/js/storage.js"></script>
+    <script src="assets/js/app.js"></script>
+  </body>
+</html>

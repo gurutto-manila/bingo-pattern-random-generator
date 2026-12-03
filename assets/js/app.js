@@ -1,0 +1,1472 @@
+/*!
+ * BINGO LIVE — dashboard controller.
+ * Browser-only: needs assets/js/patterns.js, game.js and storage.js loaded first.
+ */
+(function () {
+  'use strict';
+
+  var Live = window.BingoLive || {};
+  var Patterns = Live.Patterns;
+  var Game = Live.Game;
+  var Storage = Live.Storage;
+
+  var LETTERS = Patterns.LETTERS;
+  var FREE_INDEX = Patterns.FREE_INDEX;
+
+  var els = {};
+  var state = null;
+  var drawLock = Game.createDrawLock();
+  var drawingTimer = null;
+  var toastTimer = null;
+  var audioContext = null;
+  var confirmResolve = null;
+  var capturingAction = null;
+  var lastFocused = null;
+  var countDirty = false;
+
+  var KEY_LABELS = {
+    space: 'Space',
+    enter: 'Enter',
+    escape: 'Esc',
+    tab: 'Tab',
+    backspace: 'Backspace',
+    delete: 'Del',
+    arrowup: '↑',
+    arrowdown: '↓',
+    arrowleft: '←',
+    arrowright: '→'
+  };
+
+  /* ------------------------------------------------------------- bootstrap */
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  function init() {
+    cacheElements();
+    buildPatternGrid();
+    buildBoard();
+    buildGallery();
+    buildCardEntry();
+
+    var loaded = Storage.load(window.localStorage);
+    state = loaded.state;
+    var fresh = false;
+    if (!state) {
+      state = Game.createState();
+      fresh = true;
+    }
+    if (loaded.warning) showBanner(loaded.warning);
+    if (fresh) persist();
+
+    buildShortcutList();
+    bindEvents();
+    applyPresentation(!!state.prefs.presentation);
+    applyFullscreenState();
+    syncSettingsControls();
+    renderAll();
+
+    if (!document.documentElement.requestFullscreen) {
+      els.btnFullscreen.title = 'Fullscreen is not supported in this browser';
+    }
+    if (!('speechSynthesis' in window)) {
+      els.speechToggle.disabled = true;
+      els.speechToggle.title = 'Speech synthesis is not available in this browser';
+    }
+  }
+
+  function cacheElements() {
+    var ids = {
+      gameNumber: 'gameNumber',
+      statusPill: 'statusPill',
+      statusText: 'statusText',
+      btnNewGame: 'btnNewGame',
+      btnSettings: 'btnSettings',
+      btnPresentation: 'btnPresentation',
+      btnFullscreen: 'btnFullscreen',
+      patternGrid: 'patternGrid',
+      patternName: 'patternName',
+      patternCount: 'patternCount',
+      patternRequirement: 'patternRequirement',
+      lockBadge: 'lockBadge',
+      patternHint: 'patternHint',
+      ball: 'ball',
+      ballLetter: 'ballLetter',
+      ballNumber: 'ballNumber',
+      autoControls: 'autoControls',
+      manualForm: 'manualForm',
+      manualNumber: 'manualNumber',
+      manualMessage: 'manualMessage',
+      btnNextBall: 'btnNextBall',
+      btnStartGame: 'btnStartGame',
+      statCalled: 'statCalled',
+      statRemaining: 'statRemaining',
+      progressBar: 'progressBar',
+      progressFill: 'progressFill',
+      progressLabel: 'progressLabel',
+      recentList: 'recentList',
+      modeBadge: 'modeBadge',
+      btnUndo: 'btnUndo',
+      btnHistory: 'btnHistory',
+      btnValidateWinner: 'btnValidateWinner',
+      btnResetGame: 'btnResetGame',
+      sourceGroup: 'sourceGroup',
+      cellCount: 'cellCount',
+      cellCountRange: 'cellCountRange',
+      btnGenerate: 'btnGenerate',
+      countMessage: 'countMessage',
+      patternSelect: 'patternSelect',
+      btnPrevPattern: 'btnPrevPattern',
+      btnNextPattern: 'btnNextPattern',
+      btnRandomStandard: 'btnRandomStandard',
+      btnGallery: 'btnGallery',
+      btnSaveManualPattern: 'btnSaveManualPattern',
+      manualPatternHint: 'manualPatternHint',
+      freeCenter: 'freeCenter',
+      freeCenterHint: 'freeCenterHint',
+      btnLockPattern: 'btnLockPattern',
+      configHint: 'configHint',
+      board: 'board',
+      modalConfirm: 'modalConfirm',
+      confirmTitle: 'confirmTitle',
+      confirmBody: 'confirmBody',
+      confirmAccept: 'confirmAccept',
+      modalHistory: 'modalHistory',
+      historyTitle: 'historyTitle',
+      historySummary: 'historySummary',
+      historyList: 'historyList',
+      btnExportJson: 'btnExportJson',
+      btnExportCsv: 'btnExportCsv',
+      modalGallery: 'modalGallery',
+      galleryList: 'galleryList',
+      modalWinner: 'modalWinner',
+      winnerPreview: 'winnerPreview',
+      cardEntry: 'cardEntry',
+      winnerResult: 'winnerResult',
+      winnerHint: 'winnerHint',
+      btnCheckCard: 'btnCheckCard',
+      btnClearCard: 'btnClearCard',
+      modalSettings: 'modalSettings',
+      soundToggle: 'soundToggle',
+      speechToggle: 'speechToggle',
+      shortcutList: 'shortcutList',
+      btnResetShortcuts: 'btnResetShortcuts',
+      toast: 'toast',
+      storageBanner: 'storageBanner'
+    };
+    Object.keys(ids).forEach(function (key) {
+      els[key] = document.getElementById(ids[key]);
+    });
+    els.modeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-mode]'));
+    els.sourceButtons = Array.prototype.slice.call(document.querySelectorAll('[data-source]'));
+    els.conditionalFields = Array.prototype.slice.call(document.querySelectorAll('[data-when]'));
+  }
+
+  /* --------------------------------------------------------------- markup */
+
+  function buildPatternGrid() {
+    var grid = els.patternGrid;
+    grid.textContent = '';
+
+    LETTERS.forEach(function (letter) {
+      var head = document.createElement('span');
+      head.className = 'pattern-grid__head';
+      head.dataset.column = letter;
+      head.setAttribute('aria-hidden', 'true');
+      head.textContent = letter;
+      grid.appendChild(head);
+    });
+
+    for (var index = 0; index < Patterns.SIZE; index++) {
+      var row = Math.floor(index / 5) + 1;
+      var column = LETTERS[Math.floor(index / 5)];
+      var cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cell';
+      cell.dataset.index = String(index);
+      cell.setAttribute('aria-label', 'Row ' + row + ' column ' + column);
+      cell.setAttribute('aria-pressed', 'false');
+      if (index === FREE_INDEX) cell.dataset.free = 'true';
+      grid.appendChild(cell);
+    }
+  }
+
+  function buildBoard() {
+    var board = els.board;
+    board.textContent = '';
+
+    LETTERS.forEach(function (letter, letterIndex) {
+      var label = document.createElement('div');
+      label.className = 'board__letter';
+      label.dataset.column = letter;
+      label.textContent = letter;
+      label.setAttribute('aria-hidden', 'true');
+      board.appendChild(label);
+
+      var start = letterIndex * 15 + 1;
+      for (var number = start; number < start + 15; number++) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'num';
+        button.dataset.number = String(number);
+        button.textContent = String(number);
+        button.setAttribute('aria-label', letter + ' ' + number + ', uncalled');
+        board.appendChild(button);
+      }
+    });
+  }
+
+  function buildGallery() {
+    var list = els.galleryList;
+    list.textContent = '';
+
+    Patterns.STANDARD_PATTERNS.forEach(function (pattern) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'gallery__item';
+      item.dataset.patternId = pattern.id;
+      item.setAttribute('aria-label', pattern.name + ', ' + pattern.count + ' cells');
+
+      var grid = document.createElement('div');
+      grid.className = 'gallery__grid';
+      grid.setAttribute('aria-hidden', 'true');
+      pattern.mask.forEach(function (on) {
+        var cell = document.createElement('span');
+        cell.className = 'gallery__cell' + (on ? ' is-on' : '');
+        grid.appendChild(cell);
+      });
+
+      var name = document.createElement('span');
+      name.className = 'gallery__name';
+      name.textContent = pattern.name;
+
+      var count = document.createElement('span');
+      count.className = 'gallery__count';
+      count.textContent = pattern.count + ' cells';
+
+      item.appendChild(grid);
+      item.appendChild(name);
+      item.appendChild(count);
+      list.appendChild(item);
+    });
+  }
+
+  function buildCardEntry() {
+    var entry = els.cardEntry;
+    entry.textContent = '';
+    for (var index = 0; index < Patterns.SIZE; index++) {
+      var input = document.createElement('input');
+      input.type = 'number';
+      input.min = '1';
+      input.max = '75';
+      input.step = '1';
+      input.inputMode = 'numeric';
+      input.dataset.index = String(index);
+      input.setAttribute('aria-label', 'Card position ' + (index + 1));
+      input.addEventListener('input', clearCardResult);
+      entry.appendChild(input);
+    }
+  }
+
+  function buildShortcutList() {
+    var list = els.shortcutList;
+    list.textContent = '';
+
+    Game.SHORTCUT_ACTIONS.forEach(function (action) {
+      var row = document.createElement('div');
+      row.className = 'shortcut-row';
+
+      var label = document.createElement('span');
+      label.className = 'shortcut-row__label';
+      label.textContent = action.label;
+
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn shortcut-row__btn';
+      button.dataset.action = action.id;
+      button.textContent =
+        capturingAction === action.id
+          ? 'Press keys…'
+          : formatCombo(state.prefs.shortcuts[action.id]);
+
+      row.appendChild(label);
+      row.appendChild(button);
+      list.appendChild(row);
+    });
+  }
+
+  function buildPatternSelect() {
+    var select = els.patternSelect;
+    select.textContent = '';
+    Patterns.STANDARD_PATTERNS.forEach(function (pattern) {
+      var option = document.createElement('option');
+      option.value = pattern.id;
+      option.textContent = pattern.name + ' (' + pattern.count + ' cells)';
+      select.appendChild(option);
+    });
+  }
+
+  /* -------------------------------------------------------------- events */
+
+  function bindEvents() {
+    buildPatternSelect();
+
+    els.sourceButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var result = Game.setSource(state, button.dataset.source);
+        if (!result.ok) return warn(result.message);
+        countDirty = false;
+        persist();
+        renderAll();
+      });
+    });
+
+    els.modeButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var result = Game.setMode(state, button.dataset.mode);
+        if (!result.ok) return warn(result.message);
+        persist();
+        renderAll();
+      });
+    });
+
+    els.cellCount.addEventListener('input', function () {
+      countDirty = true;
+      validateCountInput(false);
+    });
+    els.cellCount.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        generatePattern();
+      }
+    });
+
+    els.cellCountRange.addEventListener('input', function () {
+      countDirty = true;
+      els.cellCount.value = els.cellCountRange.value;
+      validateCountInput(false);
+    });
+
+    els.btnGenerate.addEventListener('click', generatePattern);
+    els.btnLockPattern.addEventListener('click', lockPattern);
+    els.btnStartGame.addEventListener('click', lockPattern);
+
+    els.btnPrevPattern.addEventListener('click', function () {
+      stepStandard(-1);
+    });
+    els.btnNextPattern.addEventListener('click', function () {
+      stepStandard(1);
+    });
+    els.btnRandomStandard.addEventListener('click', function () {
+      var result = Game.applyRandomStandardPattern(state);
+      if (!result.ok) return warn(result.message);
+      persist();
+      renderAll();
+    });
+    els.btnGallery.addEventListener('click', openGallery);
+    els.patternSelect.addEventListener('change', function () {
+      var result = Game.applyStandard(state, els.patternSelect.value);
+      if (!result.ok) return warn(result.message);
+      persist();
+      renderAll();
+    });
+
+    els.btnSaveManualPattern.addEventListener('click', function () {
+      if (state.locked) return warn('The winning pattern is locked.');
+      persist();
+      renderAll();
+      showToast('Pattern saved: ' + state.pattern.name, 'ok');
+    });
+
+    els.freeCenter.addEventListener('change', function () {
+      var result = Game.setFreeCenter(state, els.freeCenter.checked);
+      if (!result.ok) return warn(result.message);
+      persist();
+      renderAll();
+    });
+
+    els.btnNextBall.addEventListener('click', drawNextBall);
+    els.manualForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      submitManualNumber();
+    });
+    els.manualNumber.addEventListener('input', clearManualError);
+    els.board.addEventListener('click', onBoardClick);
+    els.patternGrid.addEventListener('click', onPatternCellClick);
+
+    els.btnUndo.addEventListener('click', undoCall);
+    els.btnHistory.addEventListener('click', openHistory);
+    els.btnResetGame.addEventListener('click', resetGame);
+    els.btnNewGame.addEventListener('click', newGame);
+    els.btnValidateWinner.addEventListener('click', openWinner);
+    els.btnCheckCard.addEventListener('click', checkCard);
+    els.btnClearCard.addEventListener('click', clearCard);
+
+    els.btnExportJson.addEventListener('click', exportJson);
+    els.btnExportCsv.addEventListener('click', exportCsv);
+
+    els.modalGallery.addEventListener('click', function (event) {
+      var item = event.target.closest('.gallery__item');
+      if (!item) return;
+      var result = Game.applyStandard(state, item.dataset.patternId);
+      if (!result.ok) return warn(result.message);
+      persist();
+      renderAll();
+      closeModal(els.modalGallery);
+    });
+
+    els.shortcutList.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-action]');
+      if (!button) return;
+      capturingAction = button.dataset.action;
+      buildShortcutList();
+      var active = els.shortcutList.querySelector('[data-action="' + capturingAction + '"]');
+      if (active) active.focus();
+    });
+
+    els.btnResetShortcuts.addEventListener('click', function () {
+      state.prefs.shortcuts = Object.assign({}, Game.DEFAULT_SHORTCUTS);
+      capturingAction = null;
+      persist();
+      buildShortcutList();
+      showToast('Shortcuts reset to defaults.', 'ok');
+    });
+
+    els.soundToggle.addEventListener('change', function () {
+      state.prefs.sound = els.soundToggle.checked;
+      persist();
+    });
+    els.speechToggle.addEventListener('change', function () {
+      state.prefs.speech = els.speechToggle.checked;
+      persist();
+      if (state.prefs.speech && 'speechSynthesis' in window) {
+        announce('Speech enabled.');
+      }
+    });
+
+    els.btnSettings.addEventListener('click', function () {
+      buildShortcutList();
+      syncSettingsControls();
+      openModal(els.modalSettings);
+    });
+
+    els.btnPresentation.addEventListener('click', function () {
+      applyPresentation(!state.prefs.presentation);
+      persist();
+    });
+
+    els.btnFullscreen.addEventListener('click', toggleFullscreen);
+
+    els.confirmAccept.addEventListener('click', function () {
+      settleConfirm(true);
+      closeModal(els.modalConfirm);
+    });
+
+    els.modalConfirm.addEventListener('click', function (event) {
+      if (event.target.dataset.close) {
+        settleConfirm(false);
+        closeModal(els.modalConfirm);
+      }
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (element) {
+      element.addEventListener('click', function () {
+        var modal = element.closest('.modal');
+        if (!modal) return;
+        if (modal === els.modalConfirm) settleConfirm(false);
+        closeModal(modal);
+      });
+    });
+
+    document.addEventListener('fullscreenchange', applyFullscreenState);
+    document.addEventListener('keydown', onKeydown);
+  }
+
+  /* ----------------------------------------------------------- call flow */
+
+  function drawNextBall() {
+    if (drawLock.isBusy()) return;
+    if (state.mode !== 'auto') {
+      return warn('Switch to Automatic mode to draw balls.');
+    }
+    if (Game.isComplete(state)) {
+      return warn('All 75 balls have been called. Start a new game.');
+    }
+    if (!drawLock.tryEnter()) return;
+
+    var reduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reduced) {
+      finishDraw();
+      return;
+    }
+
+    var previewPool = Game.availableNumbers(state);
+    var startedAt = Date.now();
+    var duration = 720;
+
+    els.ball.classList.add('is-drawing');
+    els.btnNextBall.disabled = true;
+
+    drawingTimer = window.setInterval(function () {
+      if (Date.now() - startedAt >= duration) {
+        window.clearInterval(drawingTimer);
+        drawingTimer = null;
+        finishDraw();
+        return;
+      }
+      var preview = previewPool[Math.floor(Math.random() * previewPool.length)];
+      els.ballLetter.textContent = Patterns.letterForNumber(preview);
+      els.ballNumber.textContent = String(preview);
+    }, 65);
+
+    function finishDraw() {
+      els.ball.classList.remove('is-drawing');
+      drawLock.exit();
+      var result = Game.drawAuto(state);
+      if (!result.ok) {
+        renderAll();
+        return warn(result.message);
+      }
+      afterCall(result);
+    }
+  }
+
+  function submitManualNumber() {
+    var raw = els.manualNumber.value;
+    if (String(raw).trim() === '') {
+      return setManualError('Enter a number from 1 to 75.');
+    }
+    var number = Number(raw);
+    if (!Number.isInteger(number)) {
+      return setManualError('Enter a whole number from 1 to 75.');
+    }
+    var result = Game.callNumber(state, number);
+    if (!result.ok) {
+      setManualError(result.message);
+      showToast(result.message);
+      return;
+    }
+    els.manualNumber.value = '';
+    clearManualError();
+    afterCall(result);
+  }
+
+  function onBoardClick(event) {
+    var button = event.target.closest('.num');
+    if (!button) return;
+    if (drawLock.isBusy()) return;
+    if (state.mode !== 'manual') {
+      return warn('Automatic mode is active — use Call Next Ball.');
+    }
+    var result = Game.callNumber(state, Number(button.dataset.number));
+    if (!result.ok) return warn(result.message);
+    afterCall(result);
+  }
+
+  function onPatternCellClick(event) {
+    var cell = event.target.closest('.cell');
+    if (!cell) return;
+    if (state.pattern.source !== 'customManual') return;
+    if (state.locked) {
+      return warn('The winning pattern is locked for this game.');
+    }
+    var result = Game.toggleManualCell(state, Number(cell.dataset.index));
+    if (!result.ok) {
+      return warn(result.message || 'That cell cannot be changed.');
+    }
+    persist();
+    renderPattern();
+    renderConfig();
+  }
+
+  function afterCall(result) {
+    persist();
+    renderAll();
+    playCallSound();
+    announce(Patterns.letterForNumber(result.number) + ' ' + result.number);
+  }
+
+  function undoCall() {
+    var result = Game.undoLastCall(state);
+    if (!result.ok) return warn(result.message);
+    persist();
+    renderAll();
+    showToast('Call ' + Patterns.letterForNumber(result.number) + ' ' + result.number + ' undone.', 'ok');
+  }
+
+  function lockPattern() {
+    if (state.locked) return warn('The winning pattern is already locked.');
+    if (state.pattern.count < 1) return warn('Choose at least one highlighted cell.');
+    Game.startGame(state);
+    persist();
+    renderAll();
+    showToast('Game ' + state.gameNumber + ' started — winning pattern locked.', 'ok');
+  }
+
+  function generatePattern() {
+    if (state.locked) return warn('The winning pattern is locked.');
+    var parsed = Patterns.parseCount(els.cellCount.value);
+    if (!parsed.ok) {
+      setCountError(parsed.error);
+      return;
+    }
+    clearCountError();
+    var result = Game.applyCustomRandom(state, parsed.count);
+    if (!result.ok) return warn(result.message);
+    countDirty = false;
+    persist();
+    renderAll();
+  }
+
+  function stepStandard(direction) {
+    var result = Game.stepStandardPattern(state, direction);
+    if (!result.ok) return warn(result.message);
+    persist();
+    renderAll();
+  }
+
+  function resetGame() {
+    askConfirm({
+      title: 'Reset game ' + state.gameNumber + '?',
+      body:
+        'All called balls return to uncalled, the call history is cleared and the winning pattern unlocks. The game number stays the same.',
+      confirmLabel: 'Reset game'
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      Game.resetGame(state);
+      persist();
+      renderAll();
+      showToast('Game ' + state.gameNumber + ' reset to setup.', 'ok');
+    });
+  }
+
+  function newGame() {
+    var next = state.gameNumber + 1;
+    askConfirm({
+      title: 'Start a new game?',
+      body:
+        'Game ' + state.gameNumber + ' will be finished: all called balls, the lock and the call history are cleared, and game ' +
+        next +
+        ' starts in Setup with a fresh winning pattern.',
+      confirmLabel: 'Start game ' + next
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      Game.newGame(state);
+      persist();
+      renderAll();
+      showToast('Game ' + state.gameNumber + ' ready.', 'ok');
+    });
+  }
+
+  /* ---------------------------------------------------------------- render */
+
+  function renderAll() {
+    renderHeader();
+    renderPattern();
+    renderBall();
+    renderStats();
+    renderRecent();
+    renderBoard();
+    renderConfig();
+    renderShortcutsIfIdle();
+  }
+
+  function renderHeader() {
+    els.gameNumber.textContent = String(state.gameNumber);
+
+    var label = 'Setup';
+    var key = 'setup';
+    if (Game.isComplete(state)) {
+      label = 'All balls called';
+      key = 'complete';
+    } else if (state.status === Game.STATUS_PLAYING) {
+      label = 'Game in progress';
+      key = 'playing';
+    }
+    els.statusText.textContent = label;
+    els.statusPill.dataset.status = key;
+  }
+
+  function renderPattern() {
+    var mask = state.pattern.mask;
+    var freeCenterOn = state.freeCenter && !!mask[FREE_INDEX];
+    var cells = els.patternGrid.querySelectorAll('.cell');
+
+    Array.prototype.forEach.call(cells, function (cell) {
+      var index = Number(cell.dataset.index);
+      var on = !!mask[index];
+      var isFree = index === FREE_INDEX && freeCenterOn;
+      cell.classList.toggle('is-on', on);
+      cell.classList.toggle('is-free', isFree);
+      cell.setAttribute('aria-pressed', on ? 'true' : 'false');
+
+      var rowNumber = Math.floor(index / 5) + 1;
+      var letter = LETTERS[Math.floor(index / 5)];
+      var labelText = 'Row ' + rowNumber + ' column ' + letter + ', ' + (on ? 'highlighted' : 'not highlighted');
+      if (isFree) labelText += ', free centre';
+      cell.setAttribute('aria-label', labelText);
+    });
+
+    var editable = state.pattern.source === 'customManual' && !state.locked;
+    els.patternGrid.classList.toggle('is-editable', editable);
+
+    els.patternName.textContent = state.pattern.name;
+    els.patternCount.textContent = String(state.pattern.count);
+
+    var required = Game.requiredNumberedCells(state).length;
+    var requirementText = required + (required === 1 ? ' numbered match' : ' numbered matches');
+    if (freeCenterOn) requirementText += ' + free centre';
+    els.patternRequirement.textContent = requirementText;
+
+    els.lockBadge.textContent = state.locked ? 'Pattern locked' : 'Setup open';
+    els.lockBadge.dataset.locked = String(!!state.locked);
+
+    if (state.locked) {
+      els.patternHint.textContent = 'Winning conditions are locked. Start a new game to change them.';
+    } else if (state.pattern.source === 'customManual') {
+      els.patternHint.textContent = 'Custom manual: click any cell to toggle it.';
+    } else if (state.pattern.source === 'standard') {
+      els.patternHint.textContent = 'Standard shape — predefined cells cannot be edited.';
+    } else {
+      els.patternHint.textContent = 'Set the highlighted cell count, then generate a new pattern.';
+    }
+  }
+
+  function renderBall() {
+    var latest = Game.latestNumber(state);
+    if (latest === null) {
+      els.ballLetter.textContent = '–';
+      els.ballNumber.textContent = '–';
+      els.ball.setAttribute('aria-label', 'No ball called yet');
+      return;
+    }
+    els.ballLetter.textContent = Patterns.letterForNumber(latest);
+    els.ballNumber.textContent = String(latest);
+    els.ball.setAttribute(
+      'aria-label',
+      'Latest call: ' + Patterns.letterForNumber(latest) + ' ' + latest
+    );
+  }
+
+  function renderStats() {
+    var called = Game.totalCalled(state);
+    var remaining = Game.remainingCount(state);
+    els.statCalled.textContent = String(called);
+    els.statRemaining.textContent = String(remaining);
+
+    var percent = Math.round((called / Game.MAX_NUMBER) * 100);
+    els.progressFill.style.width = percent + '%';
+    els.progressBar.setAttribute('aria-valuenow', String(called));
+    els.progressBar.setAttribute(
+      'aria-valuetext',
+      called + ' of ' + Game.MAX_NUMBER + ' balls called, ' + percent + '%'
+    );
+    els.progressLabel.textContent = called + ' of ' + Game.MAX_NUMBER + ' balls called (' + percent + '%)';
+
+    els.modeBadge.textContent = state.mode === 'auto' ? 'Automatic' : 'Manual';
+  }
+
+  function renderRecent() {
+    var recent = Game.recentNumbers(state, 5);
+    els.recentList.textContent = '';
+
+    if (!recent.length) {
+      var empty = document.createElement('span');
+      empty.className = 'recent__empty';
+      empty.textContent = 'No balls called yet.';
+      els.recentList.appendChild(empty);
+      return;
+    }
+
+    recent.forEach(function (number, index) {
+      var chip = document.createElement('span');
+      chip.className = 'mini-ball' + (index === recent.length - 1 ? ' is-latest' : '');
+
+      var letter = document.createElement('span');
+      letter.className = 'mini-ball__letter';
+      letter.textContent = Patterns.letterForNumber(number);
+
+      var value = document.createElement('span');
+      value.textContent = String(number);
+
+      chip.appendChild(letter);
+      chip.appendChild(value);
+      els.recentList.appendChild(chip);
+    });
+  }
+
+  function renderBoard() {
+    var calledSet = Object.create(null);
+    state.called.forEach(function (number) {
+      calledSet[number] = true;
+    });
+    var latest = Game.latestNumber(state);
+    var manualEnabled = state.mode === 'manual' && !drawLock.isBusy();
+    var buttons = els.board.querySelectorAll('.num');
+
+    Array.prototype.forEach.call(buttons, function (button) {
+      var number = Number(button.dataset.number);
+      var isCalled = !!calledSet[number];
+      var isLatest = number === latest && isCalled;
+      button.classList.toggle('is-called', isCalled);
+      button.classList.toggle('is-latest', isLatest);
+      button.disabled = isCalled || !manualEnabled;
+      button.setAttribute(
+        'aria-label',
+        Patterns.letterForNumber(number) + ' ' + number + ', ' + (isCalled ? 'called' : 'uncalled')
+      );
+    });
+  }
+
+  function renderConfig() {
+    var locked = !!state.locked;
+    var source = state.pattern.source;
+
+    els.sourceButtons.forEach(function (button) {
+      var active = button.dataset.source === source;
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      button.disabled = locked;
+    });
+
+    els.conditionalFields.forEach(function (field) {
+      field.hidden = field.dataset.when !== source;
+    });
+
+    els.modeButtons.forEach(function (button) {
+      var active = button.dataset.mode === state.mode;
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      button.disabled = locked;
+    });
+
+    els.autoControls.hidden = state.mode !== 'auto';
+    els.manualForm.hidden = state.mode !== 'manual';
+
+    var countValid = Patterns.parseCount(els.cellCount.value);
+    els.btnGenerate.disabled = locked || !countValid.ok;
+    els.cellCount.disabled = locked;
+    els.cellCountRange.disabled = locked;
+    if (!countDirty) {
+      if (els.cellCount.value !== String(state.customCount)) {
+        els.cellCount.value = String(state.customCount);
+      }
+      els.cellCountRange.value = String(state.customCount);
+    }
+
+    buildPatternSelect();
+    if (source === 'standard' && state.pattern.id) {
+      els.patternSelect.value = state.pattern.id;
+    }
+    els.patternSelect.disabled = locked;
+    els.btnPrevPattern.disabled = locked;
+    els.btnNextPattern.disabled = locked;
+    els.btnRandomStandard.disabled = locked;
+    els.btnGallery.disabled = locked;
+    els.btnSaveManualPattern.disabled = locked;
+
+    els.freeCenter.checked = !!state.freeCenter;
+    els.freeCenter.disabled = locked;
+    els.btnLockPattern.disabled = locked;
+    els.btnStartGame.disabled = locked;
+    els.btnStartGame.textContent = locked ? 'Game in Progress' : 'Start Game';
+
+    els.freeCenterHint.textContent = state.freeCenter
+      ? 'Centre counts as free; custom random always includes it.'
+      : 'All 25 positions are equal; the centre may stay unselected.';
+
+    els.configHint.textContent = locked
+      ? 'Winning conditions locked — start a new game to change them.'
+      : 'Setup is open for pattern changes.';
+
+    els.manualPatternHint.textContent = locked
+      ? 'Locked — the pattern can no longer be edited.'
+      : 'Click cells in the winning pattern to toggle them.';
+
+    var manualMessage = els.manualMessage;
+    manualMessage.classList.remove('is-error');
+    if (state.mode === 'manual') {
+      manualMessage.innerHTML =
+        'Press <kbd>Enter</kbd> to confirm, or tap the number board.';
+    }
+
+    if (locked) {
+      els.countMessage.textContent = 'Locked for this game.';
+      els.countMessage.classList.remove('is-error');
+    } else if (countValid.ok) {
+      els.countMessage.textContent = 'Exactly ' + state.customCount + ' of 25 cells will highlight.';
+      els.countMessage.classList.remove('is-error');
+      els.cellCount.classList.remove('is-error');
+    }
+
+    els.btnUndo.disabled = state.called.length === 0;
+    els.btnNextBall.disabled = state.mode !== 'auto' || Game.isComplete(state);
+
+    els.btnPresentation.setAttribute(
+      'aria-pressed',
+      state.prefs.presentation ? 'true' : 'false'
+    );
+  }
+
+  function renderShortcutsIfIdle() {
+    if (!capturingAction) buildShortcutList();
+  }
+
+  /* ------------------------------------------------------------- count UX */
+
+  function validateCountInput(forceGenerate) {
+    var parsed = Patterns.parseCount(els.cellCount.value);
+    els.cellCountRange.value = parsed.ok ? String(parsed.count) : els.cellCountRange.value;
+    els.btnGenerate.disabled = !!state.locked || !parsed.ok;
+
+    if (!parsed.ok) {
+      setCountError(parsed.error);
+      return false;
+    }
+    clearCountError();
+    els.countMessage.textContent = 'Exactly ' + parsed.count + ' of 25 cells will highlight.';
+    if (forceGenerate) generatePattern();
+    return true;
+  }
+
+  function setCountError(message) {
+    els.countMessage.textContent = message;
+    els.countMessage.classList.add('is-error');
+    els.cellCount.classList.add('is-error');
+  }
+
+  function clearCountError() {
+    els.countMessage.classList.remove('is-error');
+    els.cellCount.classList.remove('is-error');
+  }
+
+  function setManualError(message) {
+    els.manualMessage.textContent = message;
+    els.manualMessage.classList.add('is-error');
+    els.manualNumber.classList.add('is-error');
+  }
+
+  function clearManualError() {
+    els.manualNumber.classList.remove('is-error');
+    els.manualMessage.classList.remove('is-error');
+    els.manualMessage.innerHTML = 'Press <kbd>Enter</kbd> to confirm, or tap the number board.';
+  }
+
+  /* --------------------------------------------------------------- modals */
+
+  function openModal(modal, focusTarget) {
+    lastFocused = document.activeElement;
+    modal.hidden = false;
+    var target =
+      focusTarget ||
+      modal.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled])');
+    if (target && typeof target.focus === 'function') target.focus();
+  }
+
+  function closeModal(modal) {
+    if (!modal || modal.hidden) return;
+    if (modal === els.modalConfirm) settleConfirm(false);
+    modal.hidden = true;
+    capturingAction = null;
+    if (lastFocused && typeof lastFocused.focus === 'function' && document.contains(lastFocused)) {
+      lastFocused.focus();
+    }
+    lastFocused = null;
+  }
+
+  function openModalElement() {
+    return document.querySelector('.modal:not([hidden])');
+  }
+
+  function askConfirm(options) {
+    return new Promise(function (resolve) {
+      if (confirmResolve) {
+        var previous = confirmResolve;
+        confirmResolve = null;
+        previous(false);
+      }
+      confirmResolve = resolve;
+      els.confirmTitle.textContent = options.title;
+      els.confirmBody.textContent = options.body;
+      els.confirmAccept.textContent = options.confirmLabel || 'Confirm';
+      openModal(els.modalConfirm, els.confirmAccept);
+    });
+  }
+
+  function settleConfirm(value) {
+    if (!confirmResolve) return;
+    var resolve = confirmResolve;
+    confirmResolve = null;
+    resolve(value);
+  }
+
+  function openHistory() {
+    renderHistory();
+    openModal(els.modalHistory);
+  }
+
+  function renderHistory() {
+    var called = state.called;
+    els.historyTitle.textContent = 'Call History — Game ' + state.gameNumber;
+    els.historySummary.textContent =
+      called.length +
+      ' of ' +
+      Game.MAX_NUMBER +
+      ' balls called, ' +
+      Game.remainingCount(state) +
+      ' remaining.';
+
+    els.historyList.textContent = '';
+    if (!called.length) {
+      var empty = document.createElement('li');
+      empty.className = 'history__empty';
+      empty.textContent = 'No calls in this game yet.';
+      els.historyList.appendChild(empty);
+      return;
+    }
+
+    called.forEach(function (number, index) {
+      var item = document.createElement('li');
+      item.className = 'history__item';
+
+      var order = document.createElement('span');
+      order.className = 'history__index';
+      order.textContent = 'Call ' + (index + 1);
+
+      var ball = document.createElement('span');
+      ball.className = 'history__ball';
+      var letter = document.createElement('span');
+      letter.textContent = Patterns.letterForNumber(number);
+      ball.appendChild(letter);
+      ball.appendChild(document.createTextNode(String(number)));
+
+      item.appendChild(order);
+      item.appendChild(ball);
+      els.historyList.appendChild(item);
+    });
+  }
+
+  function openGallery() {
+    var currentId = state.pattern.source === 'standard' ? state.pattern.id : null;
+    Array.prototype.forEach.call(els.galleryList.querySelectorAll('.gallery__item'), function (item) {
+      item.disabled = !!state.locked;
+      item.setAttribute('aria-current', item.dataset.patternId === currentId ? 'true' : 'false');
+    });
+    openModal(els.modalGallery);
+  }
+
+  function openWinner() {
+    renderWinnerPreview();
+    clearCard();
+    els.winnerHint.textContent = state.locked
+      ? 'Enter the 25 numbers from the player\'s card. Every required position must already be called — the master board alone is never enough.'
+      : 'The game has not started. Start the game first so the winning pattern is locked.';
+    openModal(els.modalWinner);
+  }
+
+  function renderWinnerPreview() {
+    var preview = els.winnerPreview;
+    preview.textContent = '';
+    var freeCenterOn = state.freeCenter && !!state.pattern.mask[FREE_INDEX];
+
+    state.pattern.mask.forEach(function (on, index) {
+      var cell = document.createElement('span');
+      cell.className = 'cell';
+      if (on) cell.classList.add('is-on');
+      if (index === FREE_INDEX && freeCenterOn) cell.classList.add('is-free');
+      preview.appendChild(cell);
+    });
+
+    Array.prototype.forEach.call(els.cardEntry.querySelectorAll('input'), function (input, index) {
+      var required = !!state.pattern.mask[index] && !(freeCenterOn && index === FREE_INDEX);
+      input.classList.toggle('is-required', required);
+      input.classList.toggle('is-free', freeCenterOn && index === FREE_INDEX);
+      input.placeholder = freeCenterOn && index === FREE_INDEX ? 'FREE' : '–';
+    });
+  }
+
+  function clearCard() {
+    Array.prototype.forEach.call(els.cardEntry.querySelectorAll('input'), function (input) {
+      input.value = '';
+      input.classList.remove('is-missing');
+    });
+    clearCardResult();
+  }
+
+  function clearCardResult() {
+    els.winnerResult.textContent = '';
+    els.winnerResult.classList.remove('is-valid', 'is-invalid');
+    Array.prototype.forEach.call(els.cardEntry.querySelectorAll('input'), function (input) {
+      input.classList.remove('is-missing');
+    });
+  }
+
+  function checkCard() {
+    var inputs = els.cardEntry.querySelectorAll('input');
+    var values = Array.prototype.map.call(inputs, function (input) {
+      var raw = String(input.value).trim();
+      return raw === '' ? null : raw;
+    });
+
+    var result = Game.verifyCard(state, values);
+
+    Array.prototype.forEach.call(inputs, function (input, index) {
+      input.classList.toggle('is-missing', result.missing.indexOf(index) !== -1);
+    });
+
+    if (!state.locked) {
+      els.winnerResult.textContent =
+        'No pattern is locked yet. Start the game and finish the pattern before validating a card.';
+      els.winnerResult.classList.remove('is-valid');
+      els.winnerResult.classList.add('is-invalid');
+      return;
+    }
+
+    if (result.ok) {
+      var freeNote = result.freeCenterUsed ? ' plus the free centre' : '';
+      els.winnerResult.textContent =
+        'Valid bingo — all ' +
+        result.requiredCount +
+        ' numbered positions' +
+        freeNote +
+        ' are covered by called numbers. Manual verification complete.';
+      els.winnerResult.classList.add('is-valid');
+      els.winnerResult.classList.remove('is-invalid');
+      return;
+    }
+
+    var parts = [];
+    if (result.errors.length) parts.push(result.errors.join(' '));
+    if (result.missing.length) {
+      var labels = result.missing.map(function (index) {
+        return LETTERS[Math.floor(index / 5)] + (Math.floor(index / 5) + 1);
+      });
+      parts.push(
+        result.missing.length +
+          ' required position' +
+          (result.missing.length === 1 ? '' : 's') +
+          ' not covered: ' +
+          labels.join(', ') +
+          '.'
+      );
+    }
+    els.winnerResult.textContent = 'Not a bingo yet — ' + parts.join(' ');
+    els.winnerResult.classList.add('is-invalid');
+    els.winnerResult.classList.remove('is-valid');
+  }
+
+  function syncSettingsControls() {
+    els.soundToggle.checked = !!state.prefs.sound;
+    els.speechToggle.checked = !!state.prefs.speech;
+    if (!('speechSynthesis' in window)) els.speechToggle.disabled = true;
+  }
+
+  /* ------------------------------------------------------- presentation UX */
+
+  function applyPresentation(on) {
+    state.prefs.presentation = !!on;
+    document.body.classList.toggle('is-presentation', !!on);
+    els.btnPresentation.textContent = on ? 'Operator Mode' : 'Presentation Mode';
+    els.btnPresentation.setAttribute('aria-pressed', on ? 'true' : 'false');
+    window.setTimeout(renderBoard, 0);
+  }
+
+  function toggleFullscreen() {
+    var root = document.documentElement;
+    if (!root.requestFullscreen || !document.exitFullscreen) {
+      return warn('Fullscreen is not available in this browser. The dashboard still works.');
+    }
+    var action = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+    Promise.resolve(action)
+      .then(applyFullscreenState)
+      .catch(function () {
+        warn('Fullscreen was blocked by the browser. Use F11 or the browser menu instead.');
+      });
+  }
+
+  function applyFullscreenState() {
+    var active = !!document.fullscreenElement;
+    els.btnFullscreen.setAttribute('aria-pressed', active ? 'true' : 'false');
+    els.btnFullscreen.textContent = active ? 'Exit Fullscreen' : 'Fullscreen';
+  }
+
+  /* -------------------------------------------------------------- shortcuts */
+
+  function comboFromEvent(event) {
+    if (['Control', 'Shift', 'Alt', 'Meta'].indexOf(event.key) !== -1) return null;
+    var parts = [];
+    if (event.ctrlKey || event.metaKey) parts.push('ctrl');
+    if (event.altKey) parts.push('alt');
+    if (event.shiftKey) parts.push('shift');
+
+    var key = event.key;
+    var base;
+    if (key === ' ' || key === 'Spacebar') base = 'space';
+    else if (key === 'Enter') base = 'enter';
+    else if (key === 'Escape') base = 'escape';
+    else if (key === 'Tab') base = 'tab';
+    else if (key === 'Backspace') base = 'backspace';
+    else if (key === 'Delete') base = 'delete';
+    else base = String(key).toLowerCase();
+
+    parts.push(base);
+    return parts.join('+');
+  }
+
+  function formatCombo(combo) {
+    if (!combo) return '—';
+    return combo
+      .split('+')
+      .map(function (part) {
+        if (part === 'ctrl') return 'Ctrl';
+        if (part === 'alt') return 'Alt';
+        if (part === 'shift') return 'Shift';
+        if (KEY_LABELS[part]) return KEY_LABELS[part];
+        return part.toUpperCase();
+      })
+      .join(' + ');
+  }
+
+  function isTypingTarget(target) {
+    if (!target || !target.tagName) return false;
+    var tag = target.tagName;
+    return (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      target.isContentEditable === true
+    );
+  }
+
+  function onKeydown(event) {
+    if (capturingAction) {
+      event.preventDefault();
+      if (event.key === 'Escape') {
+        capturingAction = null;
+        buildShortcutList();
+        return;
+      }
+      var captured = comboFromEvent(event);
+      if (!captured) return;
+      var conflict = null;
+      Object.keys(state.prefs.shortcuts).forEach(function (actionId) {
+        if (actionId !== capturingAction && state.prefs.shortcuts[actionId] === captured) {
+          conflict = actionId;
+        }
+      });
+      if (conflict) {
+        var conflictLabel = Game.SHORTCUT_ACTIONS.filter(function (action) {
+          return action.id === conflict;
+        })[0];
+        warn(formatCombo(captured) + ' is already used for ' + (conflictLabel ? conflictLabel.label : conflict) + '.');
+        return;
+      }
+      state.prefs.shortcuts[capturingAction] = captured;
+      capturingAction = null;
+      persist();
+      buildShortcutList();
+      showToast('Shortcut set to ' + formatCombo(captured) + '.', 'ok');
+      return;
+    }
+
+    var modal = openModalElement();
+    if (modal) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (modal === els.modalConfirm) settleConfirm(false);
+        closeModal(modal);
+        return;
+      }
+      if (event.key === 'Tab') {
+        trapFocus(event, modal);
+        return;
+      }
+      return;
+    }
+
+    if (isTypingTarget(event.target)) return;
+
+    var combo = comboFromEvent(event);
+    if (!combo) return;
+    var shortcuts = state.prefs.shortcuts;
+
+    // A focused button keeps its native Space/Enter activation to avoid firing twice.
+    if (
+      event.target &&
+      event.target.tagName === 'BUTTON' &&
+      (combo === shortcuts.nextBall || combo === shortcuts.manualCall)
+    ) {
+      return;
+    }
+
+    if (combo === shortcuts.nextBall) {
+      if (state.mode !== 'auto') return;
+      event.preventDefault();
+      drawNextBall();
+    } else if (combo === shortcuts.manualCall) {
+      if (state.mode !== 'manual') return;
+      if (els.manualNumber.value.trim() === '') {
+        els.manualNumber.focus();
+        return;
+      }
+      event.preventDefault();
+      submitManualNumber();
+    } else if (combo === shortcuts.undo) {
+      event.preventDefault();
+      undoCall();
+    } else if (combo === shortcuts.fullscreen) {
+      event.preventDefault();
+      toggleFullscreen();
+    } else if (combo === shortcuts.presentation) {
+      event.preventDefault();
+      applyPresentation(!state.prefs.presentation);
+      persist();
+    }
+  }
+
+  function trapFocus(event, modal) {
+    var focusable = Array.prototype.slice
+      .call(
+        modal.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href]'
+        )
+      )
+      .filter(function (element) {
+        return element.offsetParent !== null;
+      });
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /* ------------------------------------------------------------- utilities */
+
+  function persist() {
+    var result = Storage.save(state);
+    if (!result.ok && result.warning) showBanner(result.warning);
+  }
+
+  function showBanner(message) {
+    if (!message) return;
+    els.storageBanner.textContent = message;
+    els.storageBanner.hidden = false;
+    document.body.classList.add('has-banner');
+  }
+
+  function showToast(message, tone) {
+    if (!message) return;
+    els.toast.textContent = message;
+    els.toast.dataset.tone = tone === 'ok' ? 'ok' : 'error';
+    els.toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      els.toast.hidden = true;
+    }, 3400);
+  }
+
+  function warn(message) {
+    showToast(message);
+  }
+
+  function playCallSound() {
+    if (!state.prefs.sound) return;
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioContext = audioContext || new Ctx();
+      if (audioContext.state === 'suspended') audioContext.resume();
+      var now = audioContext.currentTime;
+      var osc = audioContext.createOscillator();
+      var gain = audioContext.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(760, now);
+      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.14);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    } catch (error) {
+      /* Sound is optional. */
+    }
+  }
+
+  function announce(text) {
+    if (!state.prefs.speech) return;
+    if (!('speechSynthesis' in window)) return;
+    try {
+      var utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 0.95;
+      utterance.pitch = 1;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      /* Speech is optional. */
+    }
+  }
+
+  function download(filename, content, type) {
+    try {
+      var blob = new Blob([content], { type: type });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 1200);
+      showToast('Downloaded ' + filename, 'ok');
+    } catch (error) {
+      warn('The browser blocked the download.');
+    }
+  }
+
+  function exportJson() {
+    var payload = {
+      app: 'BINGO LIVE',
+      schemaVersion: state.version,
+      exportedAt: new Date().toISOString(),
+      game: Game.summary(state),
+      history: state.called.map(function (number, index) {
+        return {
+          call: index + 1,
+          letter: Patterns.letterForNumber(number),
+          number: number
+        };
+      })
+    };
+    download(
+      'bingo-live-game-' + state.gameNumber + '.json',
+      JSON.stringify(payload, null, 2),
+      'application/json'
+    );
+  }
+
+  function exportCsv() {
+    var lines = ['call,letter,number'];
+    state.called.forEach(function (number, index) {
+      lines.push(index + 1 + ',' + Patterns.letterForNumber(number) + ',' + number);
+    });
+    download('bingo-live-game-' + state.gameNumber + '.csv', lines.join('\n'), 'text/csv');
+  }
+
+  var api = {
+    getState: function () {
+      return state;
+    },
+    renderAll: renderAll
+  };
+  Live.app = api;
+})();

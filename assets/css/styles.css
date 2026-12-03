@@ -1001,12 +1001,18 @@ select {
 
 .num {
   min-height: clamp(22px, 3.4vh, 40px);
-  padding: 0 2px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1;
   border: 1px solid rgba(148, 163, 184, 0.1);
-  border-radius: 7px;
+  border-radius: 50%;
+  aspect-ratio: 1;
   background: var(--uncalled);
   color: var(--muted);
-  font-size: clamp(10px, 1.5vh, 17px);
+  font-size: clamp(9px, 1.4vh, 16px);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -1603,9 +1609,23 @@ body.is-presentation .dashboard {
 }
 
 body.is-presentation .pattern-grid {
-  width: min(100%, 32vh);
-  max-width: 460px;
-  gap: 8px;
+  width: min(100%, 28vh);
+  max-width: 420px;
+  max-height: 100%;
+  gap: 6px;
+}
+
+body.is-presentation .panel--pattern {
+  overflow: hidden;
+}
+
+body.is-presentation .pattern-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 body.is-presentation #patternHint {
@@ -1748,8 +1768,9 @@ body.is-presentation .topbar .brand p {
   }
 
   .num {
-    font-size: 10px;
-    min-height: 26px;
+    font-size: 11px;
+    min-height: 28px;
+    padding: 0;
   }
 
   .board__letter {

@@ -79,6 +79,7 @@
     renderAll();
 
     if (SPECTATOR && window.BingoLive && window.BingoLive.Sync && SPECTATOR_ROOM) {
+      updateLiveStatus('connecting');
       window.BingoLive.Sync.spectate(SPECTATOR_ROOM, function (newState) {
         if (!newState) return;
         state = newState;
@@ -87,6 +88,7 @@
         handleSpectatorAnnouncement();
       }, function (status) {
         spectatorStatus = status;
+        updateLiveStatus(status);
         if (status === 'error') showToast('Live connection failed. Retrying…');
         else if (status === 'connected') showToast('Connected to live game.', 'ok');
       });
@@ -196,7 +198,8 @@
       shareStatus: 'shareStatus',
       shareQr: 'shareQr',
       btnStopShare: 'btnStopShare',
-      spectatorBadge: 'spectatorBadge'
+      spectatorBadge: 'spectatorBadge',
+      liveStatus: 'liveStatus'
     };
     Object.keys(ids).forEach(function (key) {
       els[key] = document.getElementById(ids[key]);
@@ -1312,7 +1315,9 @@
   function openShare() {
     if (!HOST_SHARING) {
       var code = window.BingoLive.Sync.createRoomCode();
+      updateLiveStatus('connecting');
       window.BingoLive.Sync.hostStart(code, function (status) {
+        updateLiveStatus(status);
         if (status === 'connected') {
           HOST_SHARING = true;
           updateShareUi();
@@ -1390,7 +1395,24 @@
     window.BingoLive.Sync.hostStop();
     HOST_SHARING = false;
     updateShareUi();
+    if (els.liveStatus) els.liveStatus.hidden = true;
     showToast('Live sharing stopped.', 'ok');
+  }
+
+  function updateLiveStatus(status) {
+    var el = els.liveStatus;
+    if (!el) return;
+    var label = 'Live';
+    var state = 'connecting';
+    if (status === 'connected' || status === 'subscribed') { state = 'connected'; label = 'Live'; }
+    else if (status === 'connecting') { state = 'connecting'; label = 'Connecting'; }
+    else if (status === 'reconnecting') { state = 'reconnecting'; label = 'Reconnecting'; }
+    else if (status === 'disconnected') { state = 'disconnected'; label = 'Disconnected'; }
+    else if (status === 'error') { state = 'error'; label = 'Error'; }
+    else if (status === 'stopped') { state = 'stopped'; label = 'Stopped'; }
+    el.dataset.state = state;
+    el.textContent = label;
+    el.hidden = false;
   }
 
   function publishState() {

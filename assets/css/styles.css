@@ -1788,7 +1788,7 @@ body.is-spectator .panel--caller #btnStartGame { display: none; }
 body.is-spectator .panel--stats .actions,
 body.is-spectator .panel--stats #btnValidateWinner,
 body.is-spectator .panel--stats #btnResetGame { display: none; }
-body.is-spectator .footer { display: none; }
+/* footer stays visible in spectator mode to credit the creator */
 body.is-spectator .dashboard { gap: 12px; }
 
 /* ------------------------------------------------------------- share modal */
@@ -1796,3 +1796,10 @@ body.is-spectator .dashboard { gap: 12px; }
 
 .share-qr { display: flex; justify-content: center; padding: 8px; background: #fff; border-radius: 8px; margin-top: 8px; }
 .share-qr svg { width: 160px; height: 160px; }
+
+.live-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.live-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.live-status[data-state="connected"] { color: #22c55e; background: rgba(34,197,94,.12); }
+.live-status[data-state="connecting"], .live-status[data-state="reconnecting"] { color: #facc15; background: rgba(250,204,21,.12); }
+.live-status[data-state="disconnected"], .live-status[data-state="error"], .live-status[data-state="stopped"] { color: #ef4444; background: rgba(239,68,68,.12); }
+.live-status[hidden] { display: none; }

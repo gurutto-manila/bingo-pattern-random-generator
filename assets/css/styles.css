@@ -1778,3 +1778,21 @@ body.is-presentation .topbar .brand p {
     --muted: #cbd5e1;
   }
 }
+
+/* ------------------------------------------------------------- spectator mode */
+body.is-spectator .topbar__actions > :not(#btnFullscreen):not(#btnPresentation) { display: none; }
+body.is-spectator #spectatorBadge { display: inline-flex; }
+body.is-spectator .panel--config { display: none; }
+body.is-spectator .panel--caller .caller-controls,
+body.is-spectator .panel--caller #btnStartGame { display: none; }
+body.is-spectator .panel--stats .actions,
+body.is-spectator .panel--stats #btnValidateWinner,
+body.is-spectator .panel--stats #btnResetGame { display: none; }
+body.is-spectator .footer { display: none; }
+body.is-spectator .dashboard { gap: 12px; }
+
+/* ------------------------------------------------------------- share modal */
+.count-row input[type="text"] { flex: 1; min-width: 0; }
+
+.share-qr { display: flex; justify-content: center; padding: 8px; background: #fff; border-radius: 8px; margin-top: 8px; }
+.share-qr svg { width: 160px; height: 160px; }

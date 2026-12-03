@@ -93,6 +93,11 @@
         errors.push('Prize amount is invalid.');
       }
     }
+    if (raw.winnerAnnounced !== undefined && raw.winnerAnnounced !== null) {
+      if (typeof raw.winnerAnnounced !== 'boolean') {
+        errors.push('Winner announcement state is invalid.');
+      }
+    }
     var count = Patterns.parseCount(raw.customCount);
     if (!count.ok) {
       errors.push('Highlighted cell count is invalid.');
@@ -156,6 +161,7 @@
       freeCenter: raw.freeCenter,
       winnerName: typeof raw.winnerName === 'string' ? raw.winnerName : '',
       prizeAmount: typeof raw.prizeAmount === 'number' ? raw.prizeAmount : 0,
+      winnerAnnounced: raw.winnerAnnounced === true,
       pattern: {
         source: raw.pattern.source,
         id: raw.pattern.id || null,

@@ -23,6 +23,11 @@
   var capturingAction = null;
   var lastFocused = null;
   var countDirty = false;
+  var SPECTATOR = false;
+  var SPECTATOR_ROOM = '';
+  var HOST_SHARING = false;
+  var lastAnnouncedState = false;
+  var spectatorStatus = 'idle';
 
   var KEY_LABELS = {
     space: 'Space',
@@ -48,22 +53,44 @@
     buildGallery();
     buildCardEntry();
 
-    var loaded = Storage.load(window.localStorage);
-    state = loaded.state;
-    var fresh = false;
-    if (!state) {
+    SPECTATOR = !!(window.BingoLive && window.BingoLive.Sync && window.BingoLive.Sync.isSpectatorSearch(window.location.search));
+    if (SPECTATOR) {
+      SPECTATOR_ROOM = window.BingoLive.Sync.spectatorRoomCode(window.location.search);
       state = Game.createState();
-      fresh = true;
+      document.body.classList.add('is-spectator');
+      if (els.spectatorBadge) els.spectatorBadge.hidden = false;
+      try { applyPresentation(true); } catch (error) { /* ignore */ }
+    } else {
+      var loaded = Storage.load(window.localStorage);
+      state = loaded.state;
+      var fresh = false;
+      if (!state) {
+        state = Game.createState();
+        fresh = true;
+      }
+      if (loaded.warning) showBanner(loaded.warning);
+      if (fresh) persist();
     }
-    if (loaded.warning) showBanner(loaded.warning);
-    if (fresh) persist();
 
     buildShortcutList();
     bindEvents();
-    applyPresentation(!!state.prefs.presentation);
     applyFullscreenState();
-    syncSettingsControls();
+    if (!SPECTATOR) syncSettingsControls();
     renderAll();
+
+    if (SPECTATOR && window.BingoLive && window.BingoLive.Sync && SPECTATOR_ROOM) {
+      window.BingoLive.Sync.spectate(SPECTATOR_ROOM, function (newState) {
+        if (!newState) return;
+        state = newState;
+        if (!state.prefs) state.prefs = Game.defaultPrefs();
+        renderAll();
+        handleSpectatorAnnouncement();
+      }, function (status) {
+        spectatorStatus = status;
+        if (status === 'error') showToast('Live connection failed. Retrying…');
+        else if (status === 'connected') showToast('Connected to live game.', 'ok');
+      });
+    }
 
     if (!document.documentElement.requestFullscreen) {
       els.btnFullscreen.title = 'Fullscreen is not supported in this browser';
@@ -160,7 +187,16 @@
       shortcutList: 'shortcutList',
       btnResetShortcuts: 'btnResetShortcuts',
       toast: 'toast',
-      storageBanner: 'storageBanner'
+      storageBanner: 'storageBanner',
+      btnShareLive: 'btnShareLive',
+      modalShare: 'modalShare',
+      shareLink: 'shareLink',
+      btnCopyShareLink: 'btnCopyShareLink',
+      shareCode: 'shareCode',
+      shareStatus: 'shareStatus',
+      shareQr: 'shareQr',
+      btnStopShare: 'btnStopShare',
+      spectatorBadge: 'spectatorBadge'
     };
     Object.keys(ids).forEach(function (key) {
       els[key] = document.getElementById(ids[key]);
@@ -317,6 +353,21 @@
   /* -------------------------------------------------------------- events */
 
   function bindEvents() {
+    if (SPECTATOR) {
+      els.btnFullscreen.addEventListener('click', toggleFullscreen);
+      els.btnPresentation.addEventListener('click', function () {
+        applyPresentation(!state.prefs.presentation);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (element) {
+        element.addEventListener('click', function () {
+          var modal = element.closest('.modal');
+          if (modal) closeModal(modal);
+        });
+      });
+      document.addEventListener('fullscreenchange', applyFullscreenState);
+      document.addEventListener('keydown', onKeydown);
+      return;
+    }
     buildPatternSelect();
 
     els.sourceButtons.forEach(function (button) {
@@ -476,6 +527,14 @@
       buildShortcutList();
       syncSettingsControls();
       openModal(els.modalSettings);
+    });
+
+    els.btnShareLive.addEventListener('click', openShare);
+    els.btnCopyShareLink.addEventListener('click', copyShareLink);
+    els.btnStopShare.addEventListener('click', stopSharing);
+
+    els.modalShare.addEventListener('click', function (event) {
+      if (event.target.dataset.close) closeModal(els.modalShare);
     });
 
     els.btnPresentation.addEventListener('click', function () {
@@ -997,6 +1056,10 @@
   function closeModal(modal) {
     if (!modal || modal.hidden) return;
     if (modal === els.modalConfirm) settleConfirm(false);
+    if (modal === els.modalAnnounce && state && !SPECTATOR) {
+      state.winnerAnnounced = false;
+      persist();
+    }
     modal.hidden = true;
     capturingAction = null;
     if (lastFocused && typeof lastFocused.focus === 'function' && document.contains(lastFocused)) {
@@ -1221,6 +1284,7 @@
     els.winnerName.value = nameResult.name;
     els.prizeAmount.classList.remove('is-error');
     els.prizeAmount.value = prizeResult.prize > 0 ? String(prizeResult.prize) : '';
+    state.winnerAnnounced = true;
     persist();
     renderAnnouncement();
     closeModal(els.modalWinner);
@@ -1243,6 +1307,107 @@
       cell.className = 'cell' + (on ? ' is-on' : '');
       els.announcePattern.appendChild(cell);
     });
+  }
+
+  function openShare() {
+    if (!HOST_SHARING) {
+      var code = window.BingoLive.Sync.createRoomCode();
+      window.BingoLive.Sync.hostStart(code, function (status) {
+        if (status === 'connected') {
+          HOST_SHARING = true;
+          updateShareUi();
+          publishState();
+          showToast('Live sharing started.', 'ok');
+        } else if (status === 'error') {
+          showToast('Could not connect to a live broker.');
+        }
+      });
+    }
+    updateShareUi();
+    openModal(els.modalShare);
+  }
+
+  function updateShareUi() {
+    var code = window.BingoLive.Sync.hostRoomCode();
+    if (code) {
+      els.shareCode.textContent = code;
+      var link = window.location.origin + window.location.pathname + '?spectate=' + code;
+      els.shareLink.value = link;
+      renderShareQr(link);
+      els.shareStatus.textContent = HOST_SHARING
+        ? 'Broadcasting live. Spectators can open the link above.'
+        : 'Connecting to live broker…';
+      els.btnStopShare.disabled = !HOST_SHARING;
+    } else {
+      els.shareCode.textContent = '—';
+      els.shareLink.value = '';
+      renderShareQr('');
+      els.shareStatus.textContent = 'Generate a link for spectators to watch this game in real time.';
+      els.btnStopShare.disabled = true;
+    }
+  }
+
+  function renderShareQr(text) {
+    var container = els.shareQr;
+    if (!container) return;
+    container.textContent = '';
+    if (!text) return;
+    try {
+      var qr = window.qrcode(0, 'M');
+      qr.addData(text);
+      qr.make();
+      container.innerHTML = qr.createSvgTag(4, 0);
+    } catch (error) {
+      /* QR is optional; the link above still works. */
+    }
+  }
+
+  function copyShareLink() {
+    var value = els.shareLink.value;
+    if (!value) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(function () {
+        showToast('Link copied.', 'ok');
+      }).catch(function () {
+        fallbackCopy(value);
+      });
+    } else {
+      fallbackCopy(value);
+    }
+  }
+
+  function fallbackCopy(value) {
+    try {
+      els.shareLink.select();
+      document.execCommand('copy');
+      showToast('Link copied.', 'ok');
+    } catch (error) {
+      warn('Copy failed — select the link and copy it manually.');
+    }
+  }
+
+  function stopSharing() {
+    window.BingoLive.Sync.hostStop();
+    HOST_SHARING = false;
+    updateShareUi();
+    showToast('Live sharing stopped.', 'ok');
+  }
+
+  function publishState() {
+    if (!HOST_SHARING) return;
+    window.BingoLive.Sync.hostPublish(state);
+  }
+
+  function handleSpectatorAnnouncement() {
+    if (!state) return;
+    var announced = !!state.winnerAnnounced;
+    if (announced && !lastAnnouncedState) {
+      renderAnnouncement();
+      openModal(els.modalAnnounce);
+    } else if (!announced && lastAnnouncedState) {
+      closeModal(els.modalAnnounce);
+    }
+    lastAnnouncedState = announced;
   }
 
   function syncSettingsControls() {
@@ -1376,6 +1541,20 @@
 
     if (isTypingTarget(event.target)) return;
 
+    if (SPECTATOR) {
+      var specCombo = comboFromEvent(event);
+      if (!specCombo) return;
+      var specShortcuts = state.prefs.shortcuts;
+      if (specCombo === specShortcuts.fullscreen) {
+        event.preventDefault();
+        toggleFullscreen();
+      } else if (specCombo === specShortcuts.presentation) {
+        event.preventDefault();
+        applyPresentation(!state.prefs.presentation);
+      }
+      return;
+    }
+
     var combo = comboFromEvent(event);
     if (!combo) return;
     var shortcuts = state.prefs.shortcuts;
@@ -1442,8 +1621,10 @@
   /* ------------------------------------------------------------- utilities */
 
   function persist() {
+    if (SPECTATOR) return;
     var result = Storage.save(state);
     if (!result.ok && result.warning) showBanner(result.warning);
+    publishState();
   }
 
   function showBanner(message) {

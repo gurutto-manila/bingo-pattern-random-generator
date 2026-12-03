@@ -88,6 +88,7 @@
       freeCenter: false,
       winnerName: '',
       prizeAmount: 0,
+      winnerAnnounced: false,
       pattern: buildCustomPattern(12, false, null),
       prefs: defaultPrefs()
     };
@@ -223,6 +224,7 @@
 
   function resetGame(state) {
     state.winnerName = '';
+    state.winnerAnnounced = false;
     state.called = [];
     state.locked = false;
     state.status = STATUS_SETUP;
@@ -231,6 +233,7 @@
 
   function newGame(state) {
     state.winnerName = '';
+    state.winnerAnnounced = false;
     state.gameNumber = state.gameNumber + 1;
     state.called = [];
     state.locked = false;
@@ -499,6 +502,7 @@
       locked: !!state.locked,
       winnerName: state.winnerName || '',
       prizeAmount: Number(state.prizeAmount) || 0,
+      winnerAnnounced: !!state.winnerAnnounced,
       called: state.called.slice(),
       totalCalled: state.called.length,
       remaining: remainingCount(state)

@@ -37,11 +37,13 @@
             <span class="status-pill__dot" aria-hidden="true"></span>
             <span id="statusText">Setup</span>
           </span>
+          <span class="badge" id="spectatorBadge" hidden>Spectator</span>
         </div>
 
         <div class="topbar__actions">
           <button type="button" class="btn" id="btnNewGame">New Game</button>
           <button type="button" class="btn" id="btnSettings">Settings</button>
+          <button type="button" class="btn" id="btnShareLive">Share Live</button>
           <button type="button" class="btn" id="btnPresentation" aria-pressed="false">
             Presentation Mode
           </button>
@@ -442,6 +444,34 @@
       </div>
     </div>
 
+    <!-- Share live -->
+    <div class="modal" id="modalShare" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shareTitle"
+      >
+        <h2 id="shareTitle">Share Live</h2>
+        <p class="hint" id="shareStatus">Generate a link for spectators to watch this game in real time.</p>
+        <label class="label" for="shareLink">Spectator link</label>
+        <div class="count-row">
+          <input type="text" id="shareLink" readonly />
+          <button type="button" class="btn btn--accent" id="btnCopyShareLink">Copy</button>
+        </div>
+        <div class="share-qr" id="shareQr" aria-label="QR code for the spectator link"></div>
+        <p class="hint" id="shareCodeLabel">Room code: <strong id="shareCode">—</strong></p>
+        <p class="hint">
+          Spectators open the link on a phone or tablet. They see the pattern, the current ball, the master board and the winner. They cannot change anything.
+        </p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--danger" id="btnStopShare">Stop sharing</button>
+          <button type="button" class="btn" data-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Settings -->
     <div class="modal" id="modalSettings" hidden>
       <div class="modal__backdrop" data-close="true"></div>
@@ -489,6 +519,8 @@
     <script src="assets/js/patterns.js"></script>
     <script src="assets/js/game.js"></script>
     <script src="assets/js/storage.js"></script>
+    <script src="assets/js/sync.js"></script>
+    <script src="assets/vendor/qrcode.js"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>

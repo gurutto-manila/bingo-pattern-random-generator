@@ -125,6 +125,14 @@ While validating a winner, type the **winner name** and the **prize amount (₱)
 
 Press **Presentation Mode** (or P) to hide configuration controls and enlarge the pattern, ball and master board. Press again (or P) to return to Operator Mode. The game is never reset by switching modes. **Fullscreen** (or F) enters/exits browser fullscreen.
 
+## Live spectator mode
+
+Press **Share Live** to generate a spectator link. Anyone with the link can open it on a phone or tablet and watch the game in real time: the winning pattern, the current ball, the master number board, progress and the winner. Spectators cannot change anything, and each host has its own room, so multiple games never conflict.
+
+- The link works on GitHub Pages and needs no backend, account or API key.
+- The host's browser must stay open and online; spectators connect to it.
+- Closing the Share Live dialog stops broadcasting.
+
 ## Keyboard shortcuts
 
 | Action | Default | Notes |

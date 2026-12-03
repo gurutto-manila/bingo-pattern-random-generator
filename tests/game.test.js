@@ -174,7 +174,7 @@ module.exports = function run() {
       const state = Game.createState();
       Game.setSource(state, 'customManual');
       const before = state.pattern.count;
-      const cellIndex = state.pattern.mask[0] ? 1 : 0;
+      const cellIndex = state.pattern.mask.findIndex ? state.pattern.mask.findIndex((on) => !on) : (state.pattern.mask[0] ? 1 : 0);
       const result = Game.toggleManualCell(state, cellIndex);
       assert.strictEqual(result.ok, true);
       assert.strictEqual(state.pattern.count, before + 1);

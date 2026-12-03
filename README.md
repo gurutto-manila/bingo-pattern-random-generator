@@ -19,6 +19,7 @@ Created by **Machael Gregorio**.
 - **Winner announcement**: after a card is verified, an optional fullscreen celebration overlay shows the winner's name, the prize amount in pesos, the game number and the locked pattern.
 - **LocalStorage recovery** with a versioned schema, full validation and a visible recovery warning that keeps a copy of unreadable data.
 - **Accessibility**: visible focus rings, labelled controls, `aria-pressed` states, screen-reader progress text, reduced-motion support and a high-contrast preference.
+- **Creator credit**: the dashboard footer, the Settings dialog, the page metadata and the licence name Machael Gregorio as the creator.
 
 ## Run it locally
 

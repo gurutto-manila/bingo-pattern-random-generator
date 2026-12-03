@@ -1,0 +1,197 @@
+# BINGO LIVE
+
+BINGO LIVE is a single-page electronic bingo display for event operators: a 75-ball pattern generator, a manual and automatic number caller, a full-width master number board and a TV/projector presentation mode. It runs entirely in the browser and is ready for GitHub Pages static hosting.
+
+No PHP, MySQL, Laravel, Node backend, Firebase, paid APIs, database, user registration or API keys are used. There is no build step: open `index.html` and the dashboard runs.
+
+## Features
+
+- **Dark operator dashboard** built for 1920×1080, 1366×768, TVs, projectors and mobile browsers. On desktop every control fits on one screen.
+- **Winning pattern panel** with the B/I/N/G/O grid, pattern name, highlighted cell count, required numbered matches and pattern lock status.
+- **Caller panel** with a large gold ball, current letter and number, Call Next Ball, a manual number input and Manual/Automatic modes.
+- **Progress panel** with total called, remaining, a progress bar, the five most recent balls, full call history (with JSON and CSV export) and Undo Last Call.
+- **Pattern configuration** with Custom Random, Standard Patterns and Custom Manual, a synchronised count input and slider (1–25), Free Center, pattern gallery thumbnails and Lock Pattern.
+- **Master number board** with exactly five rows of fifteen numbers (B 1–15, I 16–30, N 31–45, G 46–60, O 61–75). Every number appears once.
+- **Presentation mode** hides configuration controls and enlarges the pattern, the current ball and the master board while keeping recent calls and progress visible. Toggle in and out at any time without resetting the game.
+- **Winner validation** against an actual player card: the master board alone never declares a winner.
+- **LocalStorage recovery** with a versioned schema, full validation and a visible recovery warning that keeps a copy of unreadable data.
+- **Accessibility**: visible focus rings, labelled controls, `aria-pressed` states, screen-reader progress text, reduced-motion support and a high-contrast preference.
+
+## Run it locally
+
+The app is static. Serve the folder with any static file server (never open it through `file://` if you want LocalStorage to work consistently):
+
+```bash
+# Python (already installed on macOS/Linux, or python.exe on Windows)
+python -m http.server 8080
+
+# or Node
+npx --yes serve . -l 8080
+
+# or Bun
+bunx serve . --port 8080
+```
+
+Then open <http://localhost:8080/>.
+
+There are no dependencies to install for the application itself.
+
+## Automated tests
+
+The test suite has no dependencies and runs on Node (18+) or Bun:
+
+```bash
+node tests/run-tests.js
+# or
+bun tests/run-tests.js
+```
+
+Exit status is `0` when every test passes and `1` when any test fails.
+
+Coverage:
+
+| Area | What is checked |
+| --- | --- |
+| Custom random patterns | Every count 1–25 highlights exactly that many unique cells; sampling without replacement; 200 extra draws |
+| Unbiased randomness | Web Crypto values stay inside range; repeats are avoided when another combination exists |
+| Free Center | Centre always included for custom patterns; 12 cells = centre + 11 unique; centre optional when disabled |
+| Invalid counts | Empty, fractional, negative, zero, `>25` and text are rejected, never silently changed |
+| Standard library | Every mask has 25 booleans with a matching count; exact shapes and cell counts for all 24 patterns |
+| Letter mapping | All 75 numbers map to B/I/N/G/O in groups of 15; five columns cover 1–75 once |
+| Calling | Duplicate prevention, invalid numbers, chronological history, all 75 balls without duplication |
+| Locking | Start game and first call lock the pattern; setup changes are rejected afterwards |
+| Undo | Latest ball, counts, history and progress restored; the pattern is never unlocked |
+| Concurrency | The draw lock allows only one draw at a time |
+| Storage | Round trip, exact mask recovery, corrupted JSON, invalid data, schema mismatch, preference sanitising |
+| Winner validation | Valid card, missing pattern number, called numbers outside the pattern, Free Center, duplicate card values |
+| GitHub Pages | All local asset references are relative, no hardcoded username/domain, no remote dependencies |
+
+Browser QA is performed at 1920×1080, 1366×768 and mobile widths; the master board and panel grid are checked for overflow and horizontal scrolling.
+
+## Operator guide
+
+### Setup
+
+1. Choose the winning pattern:
+   - **Custom Random** — set the highlighted cell count (default 12), then Generate Pattern.
+   - **Standard** — pick from the dropdown, step with ‹ / ›, use Random, or open the Gallery for thumbnails.
+   - **Custom Manual** — click cells in the winning pattern to toggle them.
+2. Optionally enable **Free Center**. Custom random patterns then always include the centre cell and count it as one highlighted cell. Standard pattern shapes never change.
+3. Choose the calling mode (Manual for a physical roulette, Automatic for the electronic caller).
+4. Press **Start Game** or **Lock Pattern**, or simply call the first ball — the winning pattern locks automatically.
+
+While a game is in progress, random generation, standard pattern changes, the highlighted cell count, Free Center and the calling mode are disabled. Use New Game to change the winning conditions.
+
+### Calling numbers (Manual mode)
+
+- Type a number from 1 to 75 and press **Enter** (or Call), or click the number on the master board.
+- The correct B/I/N/G/O letter is derived automatically.
+- Duplicate or invalid numbers produce a visible warning and are never recorded.
+- The newest call is gold on the board; earlier calls turn green.
+
+### Calling numbers (Automatic mode)
+
+- Press **Call Next Ball** (or Space). An optional short roulette animation plays before the final ball.
+- Numbers are drawn without replacement using the Web Crypto API.
+- Overlapping draw requests are ignored while an animation is running.
+- After all 75 balls have been called, drawing stops until a new game starts.
+
+Manual and automatic calls are never mixed inside an active game.
+
+### Undo, reset and new game
+
+- **Undo Last Call** restores the previous latest ball, board colours, called/remaining counts, history and progress. It never unlocks a running game's winning pattern.
+- **Reset Current Game** is confirmed first: it clears all calls, unlocks the pattern and keeps the same game number.
+- **New Game** is confirmed first: it clears the calls, increments the game number and starts in Setup.
+
+### Winner validation
+
+Open **Validate Winner**, enter the 25 numbers from the player's card and press **Check Card**. Every required position of the locked pattern must be present on the card and must have been called. Missing positions are highlighted and listed. With Free Center enabled, the centre position is not required. Manual verification by the operator is the version 1.0 method; payments, wagers, betting and prizes are out of scope.
+
+### Presentation mode
+
+Press **Presentation Mode** (or P) to hide configuration controls and enlarge the pattern, ball and master board. Press again (or P) to return to Operator Mode. The game is never reset by switching modes. **Fullscreen** (or F) enters/exits browser fullscreen.
+
+## Keyboard shortcuts
+
+| Action | Default | Notes |
+| --- | --- | --- |
+| Draw next ball | `Space` | Automatic mode only |
+| Confirm manual number | `Enter` | Manual mode only |
+| Undo last call | `Ctrl + Z` | Always available while a call exists |
+| Toggle fullscreen | `F` | `Ctrl + F` is untouched |
+| Toggle presentation mode | `P` | Works in both modes |
+
+Shortcuts are configurable in **Settings** — activate a binding and press the new combination. Conflicts are refused with a message. Shortcuts never fire while typing in an input, and modals handle Escape first. When a dashboard button has focus, its native Space/Enter activation is kept so an action never fires twice.
+
+## Standard pattern library
+
+Single Horizontal Line, Single Vertical Line, Diagonal, X Pattern, Four Corners, Plus Sign, Small Diamond, Large Diamond, Outside Frame, Inside Frame, Letter C, Letter L, Letter T, Letter E, Letter F, Letter U, Letter Y, Letter O, Letter N, Small Square, Double Squares, Three Horizontal Lines, Double Vertical Lines, Full House / Blackout.
+
+Each standard pattern keeps its exact predefined cells; the custom highlighted cell count never alters it.
+
+## Local storage, schema and recovery
+
+State is saved automatically in LocalStorage after every change:
+
+- Game number, status, calling mode
+- Pattern source, name, exact 25-cell mask and count
+- Highlighted cell count, Free Center
+- Called numbers in chronological order and the lock state
+- Sound, speech, presentation preferences and keyboard bindings
+
+The saved object is versioned (`version: 1`) and fully validated on load:
+
+- Unreadable JSON, incompatible versions, duplicate or out-of-range calls, missing masks, mismatched counts and unknown standard patterns are rejected.
+- A copy of the rejected payload is kept under `bingo-live:game-state:recovery-copy` and a visible recovery warning is shown. Valid ongoing data is never silently discarded.
+
+LocalStorage is browser- and device-specific. Saving a game in one browser does not synchronise it to another device, and clearing site data removes it.
+
+## GitHub Pages deployment
+
+1. Commit the project on a branch, review it, then merge it into `main` (nothing is pushed automatically for you).
+2. Push `main` to the repository.
+3. In the repository, open **Settings → Pages**.
+4. Under **Build and deployment**, choose **Deploy from a branch**, select `main` and the `/ (root)` folder, then save.
+5. The site is published at `https://<account>.github.io/<repository>/`.
+
+Every asset is referenced relatively (`assets/css/styles.css`, `assets/js/*.js`), so the app works from a repository subdirectory. The empty `.nojekyll` file stops Jekyll from skipping folders that start with an underscore and keeps the asset directories served as-is. No username or domain is hardcoded anywhere.
+
+## Project structure
+
+```
+.
+├── index.html
+├── assets/
+│   ├── css/
+│   │   └── styles.css
+│   ├── js/
+│   │   ├── app.js        # dashboard controller, modals, shortcuts, exports
+│   │   ├── patterns.js   # standard masks + Web Crypto random pattern generator
+│   │   ├── game.js       # calling engine, locking, undo, winner validation
+│   │   └── storage.js    # versioned LocalStorage, validation and recovery
+│   └── icons/
+│       └── bingo-ball.svg
+├── tests/
+│   ├── harness.js
+│   ├── patterns.test.js
+│   ├── game.test.js
+│   ├── storage.test.js
+│   ├── project.test.js
+│   └── run-tests.js
+├── README.md
+├── LICENSE
+├── .gitignore
+└── .nojekyll
+```
+
+## Design notes
+
+The palette follows the electronic display brief: background `#101827`, panels `#1E293B`, uncalled numbers `#334155`, accent `#FACC15`, called numbers `#15803D`, winning pattern `#EF4444`, primary text `#FFFFFF` and secondary text `#94A3B8`.
+
+## Limitations
+
+- Winner verification is manual; there is no card scanner.
+- LocalStorage does not synchronise between devices or browsers.
+- Speech synthesis, sound and fullscreen are optional; the game keeps working when they are unavailable.
+- No payments, wagers, betting or prize transactions are implemented.

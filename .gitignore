@@ -1,0 +1,27 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs and temporary output
+*.log
+npm-debug.log*
+tmp/
+.tmp/
+
+# Environment and secrets
+.env
+.env.*
+
+# Local tooling (the app itself needs no dependencies)
+node_modules/
+
+# Test or QA artefacts
+screenshots/
+test-results/

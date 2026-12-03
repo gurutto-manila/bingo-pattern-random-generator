@@ -191,13 +191,20 @@
       toast: 'toast',
       storageBanner: 'storageBanner',
       btnShareLive: 'btnShareLive',
+      btnJoinLive: 'btnJoinLive',
       modalShare: 'modalShare',
+      modalJoin: 'modalJoin',
+      shareCodeInput: 'shareCodeInput',
+      btnStartShare: 'btnStartShare',
+      shareResult: 'shareResult',
       shareLink: 'shareLink',
       btnCopyShareLink: 'btnCopyShareLink',
       shareCode: 'shareCode',
       shareStatus: 'shareStatus',
       shareQr: 'shareQr',
       btnStopShare: 'btnStopShare',
+      joinCode: 'joinCode',
+      btnJoinSubmit: 'btnJoinSubmit',
       spectatorBadge: 'spectatorBadge',
       liveStatus: 'liveStatus'
     };
@@ -533,8 +540,15 @@
     });
 
     els.btnShareLive.addEventListener('click', openShare);
+    els.btnJoinLive.addEventListener('click', openJoin);
+    els.btnStartShare.addEventListener('click', startSharing);
     els.btnCopyShareLink.addEventListener('click', copyShareLink);
     els.btnStopShare.addEventListener('click', stopSharing);
+    els.btnJoinSubmit.addEventListener('click', submitJoin);
+
+    els.modalJoin.addEventListener('click', function (event) {
+      if (event.target.dataset.close) closeModal(els.modalJoin);
+    });
 
     els.modalShare.addEventListener('click', function (event) {
       if (event.target.dataset.close) closeModal(els.modalShare);
@@ -1313,23 +1327,51 @@
   }
 
   function openShare() {
-    if (!HOST_SHARING) {
-      var code = window.BingoLive.Sync.createRoomCode();
-      updateLiveStatus('connecting');
-      window.BingoLive.Sync.hostStart(code, function (status) {
-        updateLiveStatus(status);
-        if (status === 'connected') {
-          HOST_SHARING = true;
-          updateShareUi();
-          publishState();
-          showToast('Live sharing started.', 'ok');
-        } else if (status === 'error') {
-          showToast('Could not connect to a live broker.');
-        }
-      });
-    }
+    if (els.shareCodeInput) els.shareCodeInput.value = window.BingoLive.Sync.hostRoomCode() || '';
+    if (els.shareResult) els.shareResult.hidden = !HOST_SHARING;
     updateShareUi();
     openModal(els.modalShare);
+  }
+
+  function startSharing() {
+    if (HOST_SHARING) return;
+    var input = els.shareCodeInput ? String(els.shareCodeInput.value || '').trim() : '';
+    var code = input || window.BingoLive.Sync.createRoomCode();
+    code = code.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
+    if (!code) code = window.BingoLive.Sync.createRoomCode();
+    updateLiveStatus('connecting');
+    window.BingoLive.Sync.hostStart(code, function (status) {
+      updateLiveStatus(status);
+      if (status === 'connected') {
+        HOST_SHARING = true;
+        if (els.shareResult) els.shareResult.hidden = false;
+        if (els.shareCodeInput) els.shareCodeInput.value = code;
+        updateShareUi();
+        publishState();
+        showToast('Live sharing started.', 'ok');
+      } else if (status === 'error') {
+        showToast('Could not connect to a live broker.');
+      }
+    });
+  }
+
+  function openJoin() {
+    if (els.joinCode) els.joinCode.value = '';
+    openModal(els.modalJoin, els.joinCode);
+  }
+
+  function submitJoin() {
+    var code = els.joinCode ? String(els.joinCode.value || '').trim() : '';
+    if (!code) {
+      if (els.joinHint) els.joinHint.textContent = 'Enter a room code first.';
+      return;
+    }
+    code = code.toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!code) {
+      if (els.joinHint) els.joinHint.textContent = 'Room code may only contain letters, numbers and dashes.';
+      return;
+    }
+    window.location.href = window.location.pathname + '?spectate=' + encodeURIComponent(code);
   }
 
   function updateShareUi() {
@@ -1394,6 +1436,7 @@
   function stopSharing() {
     window.BingoLive.Sync.hostStop();
     HOST_SHARING = false;
+    if (els.shareResult) els.shareResult.hidden = true;
     updateShareUi();
     if (els.liveStatus) els.liveStatus.hidden = true;
     showToast('Live sharing stopped.', 'ok');

@@ -45,6 +45,7 @@
           <button type="button" class="btn" id="btnNewGame">New Game</button>
           <button type="button" class="btn" id="btnSettings">Settings</button>
           <button type="button" class="btn" id="btnShareLive">Share Live</button>
+          <button type="button" class="btn" id="btnJoinLive">Join Live</button>
           <button type="button" class="btn" id="btnPresentation" aria-pressed="false">
             Presentation Mode
           </button>
@@ -455,20 +456,47 @@
         aria-labelledby="shareTitle"
       >
         <h2 id="shareTitle">Share Live</h2>
-        <p class="hint" id="shareStatus">Generate a link for spectators to watch this game in real time.</p>
-        <label class="label" for="shareLink">Spectator link</label>
+        <label class="label" for="shareCodeInput">Room code (optional - leave blank for a random code)</label>
         <div class="count-row">
-          <input type="text" id="shareLink" readonly />
-          <button type="button" class="btn btn--accent" id="btnCopyShareLink">Copy</button>
+          <input type="text" id="shareCodeInput" placeholder="e.g. bingo-night-1" autocomplete="off" />
+          <button type="button" class="btn btn--accent" id="btnStartShare">Start sharing</button>
         </div>
-        <div class="share-qr" id="shareQr" aria-label="QR code for the spectator link"></div>
-        <p class="hint" id="shareCodeLabel">Room code: <strong id="shareCode">—</strong></p>
+        <div id="shareResult" hidden>
+          <label class="label" for="shareLink">Spectator link</label>
+          <div class="count-row">
+            <input type="text" id="shareLink" readonly />
+            <button type="button" class="btn btn--accent" id="btnCopyShareLink">Copy</button>
+          </div>
+          <p class="hint">Room code: <strong id="shareCode">-</strong></p>
+          <div class="share-qr" id="shareQr" aria-label="QR code for the spectator link"></div>
+          <p class="hint" id="shareStatus">Broadcasting live.</p>
+          <div class="modal__actions">
+            <button type="button" class="btn btn--danger" id="btnStopShare">Stop sharing</button>
+            <button type="button" class="btn" data-close="true">Close</button>
+          </div>
+        </div>
         <p class="hint">
-          Spectators open the link on a phone or tablet. They see the pattern, the current ball, the master board and the winner. They cannot change anything.
+          Spectators open the link or scan the QR on a phone or tablet. They see the pattern, the current ball, the master board and the winner. They cannot change anything. Each room code is unique, so many hosts can run games at once.
         </p>
+      </div>
+    </div>
+
+    <!-- Join live -->
+    <div class="modal" id="modalJoin" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog modal__dialog--sm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="joinTitle"
+      >
+        <h2 id="joinTitle">Join a Live Game</h2>
+        <label class="label" for="joinCode">Room code</label>
+        <input type="text" id="joinCode" placeholder="Enter the room code" autocomplete="off" />
+        <p class="hint" id="joinHint">Ask the host for the room code, or scan their QR code.</p>
         <div class="modal__actions">
-          <button type="button" class="btn btn--danger" id="btnStopShare">Stop sharing</button>
-          <button type="button" class="btn" data-close="true">Close</button>
+          <button type="button" class="btn btn--accent" id="btnJoinSubmit">Join</button>
+          <button type="button" class="btn" data-close="true">Cancel</button>
         </div>
       </div>
     </div>

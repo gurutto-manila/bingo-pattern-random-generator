@@ -692,12 +692,15 @@
   function renderPattern() {
     var mask = state.pattern.mask;
     var freeCenterOn = state.freeCenter && !!mask[FREE_INDEX];
+    var editable = state.pattern.source === 'customManual' && !state.locked;
     var cells = els.patternGrid.querySelectorAll('.cell');
 
     Array.prototype.forEach.call(cells, function (cell) {
       var index = Number(cell.dataset.index);
       var on = !!mask[index];
       var isFree = index === FREE_INDEX && freeCenterOn;
+      // Only an unlocked Custom Manual setup allows clicking pattern cells.
+      cell.disabled = !editable;
       cell.classList.toggle('is-on', on);
       cell.classList.toggle('is-free', isFree);
       cell.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -709,7 +712,6 @@
       cell.setAttribute('aria-label', labelText);
     });
 
-    var editable = state.pattern.source === 'customManual' && !state.locked;
     els.patternGrid.classList.toggle('is-editable', editable);
 
     els.patternName.textContent = state.pattern.name;
@@ -1290,18 +1292,21 @@
     if (!combo) return;
     var shortcuts = state.prefs.shortcuts;
 
-    // A focused button keeps its native Space/Enter activation to avoid firing twice.
+    // A focused button keeps its native Enter activation so a manual call never fires twice.
+    // Space is different: drawing always wins, even from a focused dashboard button, and the
+    // native click is suppressed below. Typing targets and open dialogs already returned above.
     if (
       event.target &&
       event.target.tagName === 'BUTTON' &&
-      (combo === shortcuts.nextBall || combo === shortcuts.manualCall)
+      combo === shortcuts.manualCall
     ) {
       return;
     }
 
     if (combo === shortcuts.nextBall) {
-      if (state.mode !== 'auto') return;
+      // Always take Space, even when a dashboard button has focus.
       event.preventDefault();
+      if (state.mode !== 'auto') return;
       drawNextBall();
     } else if (combo === shortcuts.manualCall) {
       if (state.mode !== 'manual') return;

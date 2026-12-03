@@ -4,6 +4,8 @@ BINGO LIVE is a single-page electronic bingo display for event operators: a 75-b
 
 No PHP, MySQL, Laravel, Node backend, Firebase, paid APIs, database, user registration or API keys are used. There is no build step: open `index.html` and the dashboard runs.
 
+Created by **Machael Gregorio**.
+
 ## Features
 
 - **Dark operator dashboard** built for 1920×1080, 1366×768, TVs, projectors and mobile browsers. On desktop every control fits on one screen.
@@ -75,7 +77,7 @@ Browser QA is performed at 1920×1080, 1366×768 and mobile widths; the master b
 1. Choose the winning pattern:
    - **Custom Random** — set the highlighted cell count (default 12), then Generate Pattern.
    - **Standard** — pick from the dropdown, step with ‹ / ›, use Random, or open the Gallery for thumbnails.
-   - **Custom Manual** — click cells in the winning pattern to toggle them.
+   - **Custom Manual** — click cells in the winning pattern to toggle them. The pattern cells are only interactive in an unlocked Custom Manual setup; everywhere else they are read-only.
 2. Optionally enable **Free Center**. Custom random patterns then always include the centre cell and count it as one highlighted cell. Standard pattern shapes never change.
 3. Choose the calling mode (Manual for a physical roulette, Automatic for the electronic caller).
 4. Press **Start Game** or **Lock Pattern**, or simply call the first ball — the winning pattern locks automatically.
@@ -116,13 +118,13 @@ Press **Presentation Mode** (or P) to hide configuration controls and enlarge th
 
 | Action | Default | Notes |
 | --- | --- | --- |
-| Draw next ball | `Space` | Automatic mode only |
+| Draw next ball | `Space` | Automatic mode only; works even when a dashboard button has focus |
 | Confirm manual number | `Enter` | Manual mode only |
 | Undo last call | `Ctrl + Z` | Always available while a call exists |
 | Toggle fullscreen | `F` | `Ctrl + F` is untouched |
 | Toggle presentation mode | `P` | Works in both modes |
 
-Shortcuts are configurable in **Settings** — activate a binding and press the new combination. Conflicts are refused with a message. Shortcuts never fire while typing in an input, and modals handle Escape first. When a dashboard button has focus, its native Space/Enter activation is kept so an action never fires twice.
+Shortcuts are configurable in **Settings** — activate a binding and press the new combination. Conflicts are refused with a message. Shortcuts never fire while typing in an input, and modals handle Escape first. `Space` draws even when a dashboard button has focus (the browser's native button click is suppressed); `Enter` keeps a focused button's native activation so a manual call never fires twice.
 
 ## Standard pattern library
 

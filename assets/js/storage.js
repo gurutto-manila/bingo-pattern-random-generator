@@ -76,6 +76,23 @@
     if (typeof raw.freeCenter !== 'boolean') {
       errors.push('Free Center setting is invalid.');
     }
+    if (raw.winnerName !== undefined && raw.winnerName !== null) {
+      if (typeof raw.winnerName !== 'string') {
+        errors.push('Winner name is invalid.');
+      } else if (raw.winnerName.length > Game.MAX_WINNER_NAME) {
+        errors.push('Winner name is too long.');
+      }
+    }
+    if (raw.prizeAmount !== undefined && raw.prizeAmount !== null) {
+      if (
+        typeof raw.prizeAmount !== 'number' ||
+        !Number.isFinite(raw.prizeAmount) ||
+        raw.prizeAmount < 0 ||
+        raw.prizeAmount > Game.MAX_PRIZE
+      ) {
+        errors.push('Prize amount is invalid.');
+      }
+    }
     var count = Patterns.parseCount(raw.customCount);
     if (!count.ok) {
       errors.push('Highlighted cell count is invalid.');
@@ -137,6 +154,8 @@
       locked: raw.locked,
       customCount: count.count,
       freeCenter: raw.freeCenter,
+      winnerName: typeof raw.winnerName === 'string' ? raw.winnerName : '',
+      prizeAmount: typeof raw.prizeAmount === 'number' ? raw.prizeAmount : 0,
       pattern: {
         source: raw.pattern.source,
         id: raw.pattern.id || null,

@@ -107,7 +107,13 @@ module.exports = function run() {
         'btnLockPattern',
         'board',
         'btnPresentation',
-        'modalWinner'
+        'modalWinner',
+        'winnerName',
+        'prizeAmount',
+        'btnAnnounceWinner',
+        'modalAnnounce',
+        'announceName',
+        'announcePattern'
       ].forEach((id) => assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id));
     });
 

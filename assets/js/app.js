@@ -139,6 +139,15 @@
       modalGallery: 'modalGallery',
       galleryList: 'galleryList',
       modalWinner: 'modalWinner',
+      winnerName: 'winnerName',
+      prizeAmount: 'prizeAmount',
+      btnAnnounceWinner: 'btnAnnounceWinner',
+      modalAnnounce: 'modalAnnounce',
+      announceName: 'announceName',
+      announceMeta: 'announceMeta',
+      announcePrize: 'announcePrize',
+      announcePattern: 'announcePattern',
+      announcePatternName: 'announcePatternName',
       winnerPreview: 'winnerPreview',
       cardEntry: 'cardEntry',
       winnerResult: 'winnerResult',
@@ -400,6 +409,26 @@
     els.btnValidateWinner.addEventListener('click', openWinner);
     els.btnCheckCard.addEventListener('click', checkCard);
     els.btnClearCard.addEventListener('click', clearCard);
+    els.btnAnnounceWinner.addEventListener('click', announceWinner);
+
+    els.winnerName.addEventListener('input', function () {
+      Game.setWinnerName(state, els.winnerName.value);
+      persist();
+    });
+
+    els.prizeAmount.addEventListener('input', function () {
+      els.prizeAmount.classList.remove('is-error');
+    });
+    els.prizeAmount.addEventListener('change', function () {
+      var result = Game.setPrizeAmount(state, els.prizeAmount.value);
+      if (!result.ok) {
+        els.prizeAmount.classList.add('is-error');
+        return warn(result.message);
+      }
+      els.prizeAmount.classList.remove('is-error');
+      els.prizeAmount.value = result.prize > 0 ? String(result.prize) : '';
+      persist();
+    });
 
     els.btnExportJson.addEventListener('click', exportJson);
     els.btnExportCsv.addEventListener('click', exportCsv);
@@ -1060,6 +1089,7 @@
   function openWinner() {
     renderWinnerPreview();
     clearCard();
+    els.btnAnnounceWinner.disabled = true;
     els.winnerHint.textContent = state.locked
       ? 'Enter the 25 numbers from the player\'s card. Every required position must already be called — the master board alone is never enough.'
       : 'The game has not started. Start the game first so the winning pattern is locked.';
@@ -1067,6 +1097,10 @@
   }
 
   function renderWinnerPreview() {
+    els.winnerName.value = state.winnerName || '';
+    els.prizeAmount.value = state.prizeAmount > 0 ? String(state.prizeAmount) : '';
+    els.prizeAmount.classList.remove('is-error');
+
     var preview = els.winnerPreview;
     preview.textContent = '';
     var freeCenterOn = state.freeCenter && !!state.pattern.mask[FREE_INDEX];
@@ -1092,6 +1126,7 @@
       input.value = '';
       input.classList.remove('is-missing');
     });
+    els.btnAnnounceWinner.disabled = true;
     clearCardResult();
   }
 
@@ -1111,6 +1146,7 @@
     });
 
     var result = Game.verifyCard(state, values);
+    els.btnAnnounceWinner.disabled = true;
 
     Array.prototype.forEach.call(inputs, function (input, index) {
       input.classList.toggle('is-missing', result.missing.indexOf(index) !== -1);
@@ -1125,6 +1161,7 @@
     }
 
     if (result.ok) {
+      els.btnAnnounceWinner.disabled = false;
       var freeNote = result.freeCenterUsed ? ' plus the free centre' : '';
       els.winnerResult.textContent =
         'Valid bingo — all ' +
@@ -1155,6 +1192,57 @@
     els.winnerResult.textContent = 'Not a bingo yet — ' + parts.join(' ');
     els.winnerResult.classList.add('is-invalid');
     els.winnerResult.classList.remove('is-valid');
+  }
+
+  /* ---------------------------------------------------------- announcement */
+
+  function formatPrize(amount) {
+    var value = Number(amount) || 0;
+    try {
+      return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+        currencyDisplay: 'narrowSymbol',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(value);
+    } catch (error) {
+      return '\u20b1' + value.toFixed(2);
+    }
+  }
+
+  function announceWinner() {
+    var nameResult = Game.setWinnerName(state, els.winnerName.value);
+    var prizeResult = Game.setPrizeAmount(state, els.prizeAmount.value);
+    if (!prizeResult.ok) {
+      els.prizeAmount.classList.add('is-error');
+      return warn(prizeResult.message);
+    }
+    els.winnerName.value = nameResult.name;
+    els.prizeAmount.classList.remove('is-error');
+    els.prizeAmount.value = prizeResult.prize > 0 ? String(prizeResult.prize) : '';
+    persist();
+    renderAnnouncement();
+    closeModal(els.modalWinner);
+    openModal(els.modalAnnounce);
+  }
+
+  function renderAnnouncement() {
+    var prize = Number(state.prizeAmount) || 0;
+    var gameLabel = 'GAME #' + String(state.gameNumber).padStart(3, '0');
+
+    els.announceName.textContent = state.winnerName || 'Winner';
+    els.announceMeta.textContent = prize > 0 ? gameLabel + ' \u00b7 WINNING PRIZE' : gameLabel;
+    els.announcePrize.textContent = formatPrize(prize);
+    els.announcePrize.hidden = prize <= 0;
+    els.announcePatternName.textContent = 'Winning Pattern: ' + state.pattern.name;
+
+    els.announcePattern.textContent = '';
+    state.pattern.mask.forEach(function (on) {
+      var cell = document.createElement('span');
+      cell.className = 'cell' + (on ? ' is-on' : '');
+      els.announcePattern.appendChild(cell);
+    });
   }
 
   function syncSettingsControls() {

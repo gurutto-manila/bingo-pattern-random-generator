@@ -16,6 +16,7 @@ Created by **Machael Gregorio**.
 - **Master number board** with exactly five rows of fifteen numbers (B 1–15, I 16–30, N 31–45, G 46–60, O 61–75). Every number appears once.
 - **Presentation mode** hides configuration controls and enlarges the pattern, the current ball and the master board while keeping recent calls and progress visible. Toggle in and out at any time without resetting the game.
 - **Winner validation** against an actual player card: the master board alone never declares a winner.
+- **Winner announcement**: after a card is verified, an optional fullscreen celebration overlay shows the winner's name, the prize amount in pesos, the game number and the locked pattern.
 - **LocalStorage recovery** with a versioned schema, full validation and a visible recovery warning that keeps a copy of unreadable data.
 - **Accessibility**: visible focus rings, labelled controls, `aria-pressed` states, screen-reader progress text, reduced-motion support and a high-contrast preference.
 
@@ -66,6 +67,7 @@ Coverage:
 | Concurrency | The draw lock allows only one draw at a time |
 | Storage | Round trip, exact mask recovery, corrupted JSON, invalid data, schema mismatch, preference sanitising |
 | Winner validation | Valid card, missing pattern number, called numbers outside the pattern, Free Center, duplicate card values |
+| Winner announcement | Winner name and prize validation, name cleared by a new game, prize kept, storage round trip |
 | GitHub Pages | All local asset references are relative, no hardcoded username/domain, no remote dependencies |
 
 Browser QA is performed at 1920×1080, 1366×768 and mobile widths; the master board and panel grid are checked for overflow and horizontal scrolling.
@@ -109,6 +111,14 @@ Manual and automatic calls are never mixed inside an active game.
 ### Winner validation
 
 Open **Validate Winner**, enter the 25 numbers from the player's card and press **Check Card**. Every required position of the locked pattern must be present on the card and must have been called. Missing positions are highlighted and listed. With Free Center enabled, the centre position is not required. Manual verification by the operator is the version 1.0 method; payments, wagers, betting and prizes are out of scope.
+
+### Winner announcement
+
+While validating a winner, type the **winner name** and the **prize amount (₱)** in the Validate Winner dialog. Once the card is valid, **Announce Winner** opens the fullscreen celebration overlay: the gold BINGO! banner, `CONGRATULATIONS!`, the winner's name, `GAME #001 · WINNING PRIZE`, the formatted amount (for example `₱5,000.00`), the locked pattern thumbnail and its name.
+
+- The overlay is operator-triggered and never opens on its own; close it with **Close**, `Esc` or the backdrop.
+- The winner name belongs to the current game and is cleared by Reset Current Game and New Game. The prize amount is kept across games.
+- The prize is display text only. No payment, transfer, wager or payout is processed.
 
 ### Presentation mode
 
@@ -194,6 +204,7 @@ The palette follows the electronic display brief: background `#101827`, panels `
 ## Limitations
 
 - Winner verification is manual; there is no card scanner.
+- The winner announcement is a display overlay only; it never records, pays or transfers money.
 - LocalStorage does not synchronise between devices or browsers.
 - Speech synthesis, sound and fullscreen are optional; the game keeps working when they are unavailable.
 - No payments, wagers, betting or prize transactions are implemented.

@@ -11,6 +11,8 @@
       : global.BingoLive.Patterns;
 
   var MAX_NUMBER = 75;
+  var MAX_WINNER_NAME = 80;
+  var MAX_PRIZE = 10000000;
   var SCHEMA_VERSION = 1;
   var STATUS_SETUP = 'setup';
   var STATUS_PLAYING = 'playing';
@@ -84,6 +86,8 @@
       locked: false,
       customCount: 12,
       freeCenter: false,
+      winnerName: '',
+      prizeAmount: 0,
       pattern: buildCustomPattern(12, false, null),
       prefs: defaultPrefs()
     };
@@ -218,6 +222,7 @@
   }
 
   function resetGame(state) {
+    state.winnerName = '';
     state.called = [];
     state.locked = false;
     state.status = STATUS_SETUP;
@@ -225,6 +230,7 @@
   }
 
   function newGame(state) {
+    state.winnerName = '';
     state.gameNumber = state.gameNumber + 1;
     state.called = [];
     state.locked = false;
@@ -385,6 +391,30 @@
 
   /* ------------------------------------------------------------- utility */
 
+  function setWinnerName(state, value) {
+    var name = value === null || value === undefined ? '' : String(value);
+    name = name.replace(/\s+/g, ' ').trim().slice(0, MAX_WINNER_NAME);
+    state.winnerName = name;
+    return { ok: true, name: name };
+  }
+
+  function setPrizeAmount(state, value) {
+    if (value === '' || value === null || value === undefined) {
+      state.prizeAmount = 0;
+      return { ok: true, prize: 0 };
+    }
+    var amount = typeof value === 'number' ? value : Number(String(value).trim());
+    if (!Number.isFinite(amount) || amount < 0 || amount > MAX_PRIZE) {
+      return {
+        ok: false,
+        reason: 'invalid',
+        message: 'Prize must be between 0 and 10,000,000 pesos.'
+      };
+    }
+    state.prizeAmount = Math.round(amount * 100) / 100;
+    return { ok: true, prize: state.prizeAmount };
+  }
+
   function createDrawLock() {
     var busy = false;
     return {
@@ -467,6 +497,8 @@
       },
       freeCenter: !!state.freeCenter,
       locked: !!state.locked,
+      winnerName: state.winnerName || '',
+      prizeAmount: Number(state.prizeAmount) || 0,
       called: state.called.slice(),
       totalCalled: state.called.length,
       remaining: remainingCount(state)
@@ -475,6 +507,8 @@
 
   var api = {
     MAX_NUMBER: MAX_NUMBER,
+    MAX_WINNER_NAME: MAX_WINNER_NAME,
+    MAX_PRIZE: MAX_PRIZE,
     SCHEMA_VERSION: SCHEMA_VERSION,
     STATUS_SETUP: STATUS_SETUP,
     STATUS_PLAYING: STATUS_PLAYING,
@@ -520,6 +554,8 @@
     setSource: setSource,
     toggleManualCell: toggleManualCell,
     createDrawLock: createDrawLock,
+    setWinnerName: setWinnerName,
+    setPrizeAmount: setPrizeAmount,
     verifyCard: verifyCard,
     summary: summary
   };

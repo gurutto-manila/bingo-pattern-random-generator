@@ -47,6 +47,29 @@ module.exports = function run() {
       assert.strictEqual(loaded.state.customCount, 17);
     });
 
+    test('restores the winner name and prize', () => {
+      const storage = fakeStorage();
+      const state = Game.createState();
+      Game.setWinnerName(state, 'Machael Gregorio');
+      Game.setPrizeAmount(state, 5000);
+      Storage.save(state, storage);
+      const loaded = Storage.load(storage);
+      assert.strictEqual(loaded.state.winnerName, 'Machael Gregorio');
+      assert.strictEqual(loaded.state.prizeAmount, 5000);
+    });
+
+    test('a saved game without winner fields still restores', () => {
+      const storage = fakeStorage();
+      const state = Game.createState();
+      delete state.winnerName;
+      delete state.prizeAmount;
+      storage.setItem(Storage.STORAGE_KEY, JSON.stringify(state));
+      const loaded = Storage.load(storage);
+      assert.ok(loaded.state);
+      assert.strictEqual(loaded.state.winnerName, '');
+      assert.strictEqual(loaded.state.prizeAmount, 0);
+    });
+
     test('returns no state and no warning for a first visit', () => {
       const loaded = Storage.load(fakeStorage());
       assert.strictEqual(loaded.state, null);
@@ -145,6 +168,14 @@ module.exports = function run() {
       state.pattern.id = 'not-a-pattern';
       const result = Storage.validateState(JSON.parse(JSON.stringify(state)));
       assert.strictEqual(result.ok, false);
+    });
+
+    test('rejects an invalid winner prize', () => {
+      const state = Game.createState();
+      state.prizeAmount = -1;
+      const result = Storage.validateState(JSON.parse(JSON.stringify(state)));
+      assert.strictEqual(result.ok, false);
+      assert.match(result.errors.join(' '), /prize/i);
     });
 
     test('clear removes the saved game', () => {

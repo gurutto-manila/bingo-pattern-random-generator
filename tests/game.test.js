@@ -384,4 +384,43 @@ module.exports = function run() {
       assert.strictEqual(result.requiredCount, 25);
     });
   });
+
+  suite('Winner announcement', () => {
+    test('a winner name and prize are stored with the game', () => {
+      const state = Game.createState();
+      const name = Game.setWinnerName(state, '  Juan   Dela Cruz ');
+      assert.strictEqual(name.name, 'Juan Dela Cruz');
+      const prize = Game.setPrizeAmount(state, '5000');
+      assert.strictEqual(prize.ok, true);
+      assert.strictEqual(state.prizeAmount, 5000);
+
+      const summary = Game.summary(state);
+      assert.strictEqual(summary.winnerName, 'Juan Dela Cruz');
+      assert.strictEqual(summary.prizeAmount, 5000);
+    });
+
+    test('a new game clears the winner name and keeps the prize', () => {
+      const state = Game.createState();
+      Game.setWinnerName(state, 'Juan Dela Cruz');
+      Game.setPrizeAmount(state, 5000);
+      Game.newGame(state);
+      assert.strictEqual(state.winnerName, '');
+      assert.strictEqual(state.prizeAmount, 5000);
+    });
+
+    test('invalid prize amounts are rejected', () => {
+      const state = Game.createState();
+      assert.strictEqual(Game.setPrizeAmount(state, 'abc').ok, false);
+      assert.strictEqual(Game.setPrizeAmount(state, -5).ok, false);
+      assert.strictEqual(Game.setPrizeAmount(state, Game.MAX_PRIZE + 1).ok, false);
+      assert.strictEqual(state.prizeAmount, 0);
+      assert.strictEqual(Game.setPrizeAmount(state, '').ok, true);
+    });
+
+    test('a long winner name is capped at 80 characters', () => {
+      const state = Game.createState();
+      const result = Game.setWinnerName(state, 'A'.repeat(120));
+      assert.strictEqual(result.name.length, 80);
+    });
+  });
 };

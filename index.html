@@ -348,6 +348,30 @@
           Enter the 25 numbers from the player's card. Every required position must already be
           called — the master board alone is never enough.
         </p>
+        <div class="winner__fields">
+          <label class="winner__field">
+            <span class="label">Winner name</span>
+            <input
+              type="text"
+              id="winnerName"
+              maxlength="80"
+              placeholder="Juan Dela Cruz"
+              autocomplete="off"
+            />
+          </label>
+          <label class="winner__field">
+            <span class="label">Prize amount (₱)</span>
+            <input
+              type="number"
+              id="prizeAmount"
+              min="0"
+              max="10000000"
+              step="100"
+              inputmode="decimal"
+              placeholder="5000"
+            />
+          </label>
+        </div>
         <div class="winner__body">
           <div class="pattern-wrap pattern-wrap--mini">
             <div
@@ -363,6 +387,52 @@
         <div class="modal__actions">
           <button type="button" class="btn" id="btnClearCard">Clear card</button>
           <button type="button" class="btn btn--accent" id="btnCheckCard">Check Card</button>
+          <button type="button" class="btn btn--accent" id="btnAnnounceWinner" disabled>
+            Announce Winner
+          </button>
+          <button type="button" class="btn" data-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Winner announcement -->
+    <div class="modal modal--announce" id="modalAnnounce" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="announce"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="announceName"
+        aria-describedby="announceMeta"
+      >
+        <p class="announce__stars" aria-hidden="true">★ ★ ★ ★ ★</p>
+        <svg
+          class="announce__trophy"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" />
+          <path d="M8 5H5.5A2.5 2.5 0 0 0 8 9.5" />
+          <path d="M16 5h2.5A2.5 2.5 0 0 1 16 9.5" />
+          <path d="M12 13v3" />
+          <path d="M9 20h6" />
+          <path d="M10 16h4l.6 4H9.4l.6-4Z" />
+        </svg>
+        <p class="announce__bingo">BINGO!</p>
+        <p class="announce__congrats">CONGRATULATIONS!</p>
+        <h2 class="announce__name" id="announceName">Winner</h2>
+        <hr class="announce__rule" />
+        <p class="announce__meta" id="announceMeta">GAME #001</p>
+        <p class="announce__prize" id="announcePrize" hidden></p>
+        <div class="pattern-grid announce__pattern" id="announcePattern" aria-hidden="true"></div>
+        <p class="announce__pattern-name" id="announcePatternName">Winning Pattern: —</p>
+        <p class="announce__thanks">★ THANK YOU FOR PLAYING ★</p>
+        <div class="announce__actions">
           <button type="button" class="btn" data-close="true">Close</button>
         </div>
       </div>

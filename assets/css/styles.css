@@ -258,7 +258,7 @@ select {
 .dashboard {
   display: grid;
   grid-template-columns: minmax(260px, 340px) minmax(280px, 1fr) minmax(250px, 330px);
-  grid-template-rows: minmax(0, 1.9fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1.6fr) auto minmax(0, 1.2fr);
   grid-template-areas:
     "pattern caller stats"
     "config config config"
@@ -306,6 +306,11 @@ select {
 .panel::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--uncalled);
+}
+
+/* The master board is always shown in full: it shrinks to fit instead of scrolling. */
+.panel--board {
+  overflow: hidden;
 }
 
 .panel__head {
@@ -972,7 +977,13 @@ select {
 .board {
   display: grid;
   grid-template-columns: auto repeat(15, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
   gap: clamp(3px, 0.45vh, 6px);
+  align-items: center;
+  justify-items: center;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
 }
 
 .board__letter {
@@ -1000,7 +1011,10 @@ select {
 }
 
 .num {
-  min-height: clamp(22px, 3.4vh, 40px);
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   display: grid;
   place-items: center;
@@ -1012,7 +1026,7 @@ select {
   aspect-ratio: 1;
   background: var(--uncalled);
   color: var(--muted);
-  font-size: clamp(9px, 1.4vh, 16px);
+  font-size: clamp(8px, 1.5vh, 20px);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -1645,8 +1659,8 @@ body.is-presentation .ball {
 }
 
 body.is-presentation .num {
-  font-size: clamp(12px, 1.9vh, 22px);
-  min-height: clamp(24px, 4.2vh, 54px);
+  font-size: clamp(11px, 1.8vh, 24px);
+  min-height: 0;
 }
 
 body.is-presentation .board {
@@ -1731,8 +1745,32 @@ body.is-presentation .topbar .brand p {
     grid-template-columns: 1fr;
   }
 
+  .panel--board {
+    overflow: visible;
+  }
+
   .board {
-    overflow-x: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    align-items: stretch;
+    justify-items: stretch;
+  }
+
+  .num {
+    width: 100%;
+    height: auto;
+    font-size: clamp(8px, 2.4vw, 14px);
+  }
+
+  body.is-presentation .board {
+    gap: clamp(2px, 0.45vw, 4px);
+  }
+
+  body.is-presentation .num {
+    font-size: clamp(8px, 2.4vw, 14px);
   }
 }
 
@@ -1764,18 +1802,19 @@ body.is-presentation .topbar .brand p {
   }
 
   .board {
-    gap: 3px;
+    gap: 2px;
   }
 
-  .num {
-    font-size: 11px;
-    min-height: 28px;
+  .num,
+  body.is-presentation .num {
+    font-size: clamp(7px, 2.5vw, 11px);
+    min-height: 0;
     padding: 0;
   }
 
   .board__letter {
-    min-width: 16px;
-    font-size: 11px;
+    min-width: 13px;
+    font-size: 10px;
   }
 }
 

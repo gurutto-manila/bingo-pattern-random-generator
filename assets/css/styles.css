@@ -521,6 +521,21 @@ kbd {
   margin-inline: auto;
 }
 
+/* Inside the winning-pattern panel the grid gets the space left after the heading,
+   pattern name and counts, so it can never grow down over the name. */
+@media (min-width: 1101px) {
+  .panel--pattern .pattern-wrap {
+    flex: 1 1 0;
+    align-items: center;
+    overflow: hidden;
+    container-type: size;
+  }
+
+  .panel--pattern .pattern-grid {
+    width: min(100%, 26vh, calc((100cqh * 5 - 5px) / 6));
+  }
+}
+
 .pattern-grid__head {
   display: grid;
   place-items: center;
@@ -1623,9 +1638,8 @@ body.is-presentation .dashboard {
 }
 
 body.is-presentation .pattern-grid {
-  width: min(100%, 28vh);
+  width: min(100%, 28vh, calc((100cqh * 5 - 5px) / 6));
   max-width: 420px;
-  max-height: 100%;
   gap: 6px;
 }
 
@@ -1634,7 +1648,7 @@ body.is-presentation .panel--pattern {
 }
 
 body.is-presentation .pattern-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
@@ -1771,6 +1785,11 @@ body.is-presentation .topbar .brand p {
 
   body.is-presentation .num {
     font-size: clamp(8px, 2.4vw, 14px);
+  }
+
+  /* Stacked panels are content-height: never let the pattern wrap collapse to zero. */
+  body.is-presentation .pattern-wrap {
+    flex: 0 0 auto;
   }
 }
 

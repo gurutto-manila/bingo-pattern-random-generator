@@ -145,6 +145,7 @@ Card Mode gives every accepted player a generated 75-ball card, so a game can ru
 - Cards are generated from the room game number and the player id, so a new game deals fresh cards to every accepted player.
 - The room state that spectators receive never contains player ids or card numbers. Each accepted player gets a private card channel (`bingo-live/<room>/player/<id>`) and reads only that one.
 - The player screen (`?player=<room>`) is read-only. Players cannot validate their own card; only the host can.
+- An accepted player sees the current ball, the total called, the remaining count, the winning pattern, their cards and the master number board. All of it updates from the room state.
 - Rejected players see a message and are not added again until the host removes or accepts them.
 - Changing **cards per player** deals new cards to every accepted player.
 - The host's browser must stay open and online.

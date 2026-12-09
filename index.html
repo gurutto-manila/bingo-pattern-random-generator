@@ -682,7 +682,41 @@
         </p>
       </section>
 
+      <section class="player-live" id="playerLive" hidden>
+        <div class="player-ball" id="playerBall" aria-label="No ball called yet">
+          <span class="player-ball__letter" id="playerBallLetter">–</span>
+          <span class="player-ball__number" id="playerBallNumber">–</span>
+        </div>
+        <div class="player-live__stats">
+          <div class="player-stat">
+            <span class="player-stat__label">Total called</span>
+            <strong class="player-stat__value" id="playerCalled">0</strong>
+          </div>
+          <div class="player-stat">
+            <span class="player-stat__label">Remaining</span>
+            <strong class="player-stat__value" id="playerRemaining">75</strong>
+          </div>
+        </div>
+        <div class="player-live__pattern">
+          <span class="player-live__label">Winning pattern</span>
+          <div
+            class="pattern-grid player-pattern"
+            id="playerPattern"
+            aria-label="Winning pattern"
+          ></div>
+          <span class="player-live__name" id="playerPatternName">—</span>
+        </div>
+      </section>
+
       <section class="player-app__cards" id="playerCards"></section>
+
+      <section class="panel player-board-panel" id="playerBoardPanel" hidden>
+        <div class="panel__head">
+          <h2>Master Number Board</h2>
+          <span class="badge" id="playerBoardCount">0 / 75</span>
+        </div>
+        <div class="player-board" id="playerBoard" aria-label="Master number board"></div>
+      </section>
 
       <footer class="footer">
         <p>BINGO LIVE · Created by <strong>Machael Gregorio</strong></p>

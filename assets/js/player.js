@@ -33,6 +33,8 @@
     if (app) app.hidden = false;
 
     cache();
+    buildPattern();
+    buildBoard();
     els.playerRoomLabel.textContent = room || '—';
     setStatus('connecting', 'Connecting');
 
@@ -54,13 +56,58 @@
       'playerName',
       'btnPlayerJoin',
       'playerStatusPill',
-      'playerStatusText'
+      'playerStatusText',
+      'playerLive',
+      'playerBall',
+      'playerBallLetter',
+      'playerBallNumber',
+      'playerCalled',
+      'playerRemaining',
+      'playerPattern',
+      'playerPatternName',
+      'playerBoardPanel',
+      'playerBoard',
+      'playerBoardCount'
     ].forEach(function (id) {
       els[id] = document.getElementById(id);
     });
     els.btnPlayerJoin.addEventListener('click', onJoinClick);
     els.playerName.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') onJoinClick();
+    });
+  }
+
+  function buildPattern() {
+    els.playerPattern.textContent = '';
+    for (var index = 0; index < 25; index++) {
+      var cell = document.createElement('span');
+      cell.className = 'cell';
+      cell.dataset.index = String(index);
+      els.playerPattern.appendChild(cell);
+    }
+  }
+
+  function buildBoard() {
+    els.playerBoard.textContent = '';
+    var letters = ['B', 'I', 'N', 'G', 'O'];
+    letters.forEach(function (letter, letterIndex) {
+      var row = document.createElement('div');
+      row.className = 'player-board__row';
+
+      var label = document.createElement('span');
+      label.className = 'player-board__letter';
+      label.textContent = letter;
+      row.appendChild(label);
+
+      var start = letterIndex * 15 + 1;
+      for (var number = start; number < start + 15; number++) {
+        var cell = document.createElement('span');
+        cell.className = 'player-board__num';
+        cell.dataset.number = String(number);
+        cell.textContent = String(number);
+        row.appendChild(cell);
+      }
+      els.playerBoard.appendChild(row);
     });
   }
 
@@ -160,6 +207,8 @@
 
     if (!accepted) {
       els.playerWait.hidden = false;
+      els.playerLive.hidden = true;
+      els.playerBoardPanel.hidden = true;
       els.playerCards.textContent = '';
       if (own && own.status === 'accepted') {
         els.playerWaitText.textContent = 'Your cards are being dealt. Keep this page open.';
@@ -173,8 +222,47 @@
     }
 
     els.playerWait.hidden = true;
+    els.playerLive.hidden = false;
+    els.playerBoardPanel.hidden = false;
+    renderLive();
     renderCards({ name: own.name || profile.name, cards: own.cards });
     announceIfWinner();
+  }
+
+  function renderLive() {
+    var called = state.called || [];
+    var latest = called.length ? called[called.length - 1] : null;
+    var letter = latest ? Game.letterOf(latest) : '–';
+
+    els.playerBallLetter.textContent = letter;
+    els.playerBallNumber.textContent = latest ? String(latest) : '–';
+    els.playerBall.setAttribute(
+      'aria-label',
+      latest ? 'Latest call: ' + letter + ' ' + latest : 'No ball called yet'
+    );
+    els.playerBall.classList.toggle('is-live', !!latest);
+
+    els.playerCalled.textContent = String(called.length);
+    els.playerRemaining.textContent = String(75 - called.length);
+    els.playerBoardCount.textContent = called.length + ' / 75';
+
+    var mask = state.pattern && state.pattern.mask ? state.pattern.mask : [];
+    Array.prototype.forEach.call(els.playerPattern.children, function (cell) {
+      var index = Number(cell.dataset.index);
+      cell.classList.toggle('is-on', !!mask[index]);
+      cell.classList.toggle('is-free', state.freeCenter && index === 12 && !!mask[index]);
+    });
+    els.playerPatternName.textContent = state.pattern ? state.pattern.name : '—';
+
+    var calledSet = Object.create(null);
+    called.forEach(function (number) {
+      calledSet[number] = true;
+    });
+    Array.prototype.forEach.call(els.playerBoard.querySelectorAll('.player-board__num'), function (cell) {
+      var number = Number(cell.dataset.number);
+      cell.classList.toggle('is-called', !!calledSet[number]);
+      cell.classList.toggle('is-latest', number === latest);
+    });
   }
 
   function renderCards(player) {
@@ -182,9 +270,7 @@
 
     var bar = document.createElement('div');
     bar.className = 'player-app__bar';
-    bar.textContent =
-      'Game ' + state.gameNumber + ' | ' + (state.pattern ? state.pattern.name : '') + ' | ' +
-      state.called.length + ' of 75 called';
+    bar.textContent = 'Game ' + state.gameNumber + ' | Your cards';
     els.playerCards.appendChild(bar);
 
     if (state.winnerAnnounced) {

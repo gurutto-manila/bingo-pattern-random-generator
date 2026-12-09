@@ -147,7 +147,9 @@ Card Mode gives every accepted player a generated 75-ball card, so a game can ru
 - The player screen (`?player=<room>`) is read-only. Players cannot validate their own card; only the host can.
 - An accepted player sees the current ball, the total called, the remaining count, the winning pattern, their cards and the master number board. All of it updates from the room state.
 - Rejected players see a message and are not added again until the host removes or accepts them.
-- Changing **cards per player** deals new cards to every accepted player.
+- **Card source** chooses how cards are made. **Automatic** generates a card from the game number. **Manual** asks each player to type the 25 numbers of their own physical card (1 to 5 cards, set by **Cards per player**). The player can edit the numbers later. The host keeps the submitted cards, checks them against the called balls, and sees how far each card is from the pattern.
+- A manual card must have each number in its B I N G O column, no repeated number, and a filled centre unless **Free Center** is on. The player screen and the host both check this.
+- Changing **cards per player** deals new cards to every accepted player. In manual mode it keeps the cards the players typed and cuts the list to the new limit.
 - The host's browser must stay open and online.
 
 ## Live spectator mode

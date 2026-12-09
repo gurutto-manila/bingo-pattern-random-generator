@@ -18,6 +18,7 @@
   var own = null;
   var status = 'idle';
   var lastAnnounced = false;
+  var editingCards = false;
 
   document.addEventListener('DOMContentLoaded', init);
 
@@ -67,10 +68,16 @@
       'playerPatternName',
       'playerBoardPanel',
       'playerBoard',
-      'playerBoardCount'
+      'playerBoardCount',
+      'playerManual',
+      'playerManualCards',
+      'playerManualHint',
+      'playerManualMessage',
+      'btnSaveManualCards'
     ].forEach(function (id) {
       els[id] = document.getElementById(id);
     });
+    els.btnSaveManualCards.addEventListener('click', onSaveManualCards);
     els.btnPlayerJoin.addEventListener('click', onJoinClick);
     els.playerName.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') onJoinClick();
@@ -109,6 +116,128 @@
       }
       els.playerBoard.appendChild(row);
     });
+  }
+
+  function manualCardCount() {
+    var count = Math.floor(Number(own && own.cardsPerPlayer));
+    if (!Number.isFinite(count) || count < 1) count = 1;
+    return Math.min(Cards.MAX_CARDS, count);
+  }
+
+  function buildManualCards(force) {
+    var count = manualCardCount();
+    if (!force && els.playerManualCards.dataset.count === String(count)) return;
+    els.playerManualCards.dataset.count = String(count);
+    els.playerManualCards.textContent = '';
+    els.playerManualMessage.textContent = '';
+
+    els.playerManualHint.textContent =
+      count === 1
+        ? 'Type the 25 numbers of your card, then send them to the host.'
+        : 'Type the 25 numbers of each of your ' + count + ' cards, then send them to the host.';
+
+    for (var card = 0; card < count; card++) {
+      var box = document.createElement('div');
+      box.className = 'manual-card';
+
+      var head = document.createElement('div');
+      head.className = 'manual-card__head';
+      head.textContent = 'Card ' + (card + 1);
+      box.appendChild(head);
+
+      var grid = document.createElement('div');
+      grid.className = 'manual-grid';
+
+      for (var index = 0; index < 25; index++) {
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'numeric';
+        input.autocomplete = 'off';
+        input.maxLength = 2;
+        input.dataset.card = String(card);
+        input.dataset.index = String(index);
+        input.setAttribute(
+          'aria-label',
+          'Card ' + (card + 1) + ' row ' + (Math.floor(index / 5) + 1) + ' column ' + (index % 5 + 1)
+        );
+
+        if (index === 12 && state && state.freeCenter) {
+          input.placeholder = 'FREE';
+          input.disabled = true;
+          input.classList.add('is-free');
+        } else {
+          var existing =
+            own && Array.isArray(own.cards) && own.cards[card] && Array.isArray(own.cards[card].numbers)
+              ? own.cards[card].numbers[index]
+              : 0;
+          if (existing) input.value = String(existing);
+        }
+
+        grid.appendChild(input);
+      }
+
+      box.appendChild(grid);
+      els.playerManualCards.appendChild(box);
+    }
+  }
+
+  function onSaveManualCards() {
+    var count = manualCardCount();
+    var cards = [];
+    var errors = [];
+    var inputs = els.playerManualCards.querySelectorAll('input');
+
+    Array.prototype.forEach.call(inputs, function (input) {
+      input.classList.remove('is-invalid');
+    });
+
+    for (var card = 0; card < count; card++) {
+      var values = [];
+      for (var index = 0; index < 25; index++) {
+        var input = els.playerManualCards.querySelector(
+          'input[data-card="' + card + '"][data-index="' + index + '"]'
+        );
+        values.push(input ? input.value : '');
+      }
+
+      var parsed = Cards.parseManualCard(values, {
+        freeCenter: !!(state && state.freeCenter),
+        label: 'Card ' + (card + 1)
+      });
+
+      if (!parsed.ok) {
+        errors = errors.concat(parsed.errors);
+        for (var i = 0; i < 25; i++) {
+          var cell = els.playerManualCards.querySelector(
+            'input[data-card="' + card + '"][data-index="' + i + '"]'
+          );
+          if (!cell) continue;
+          var range = Cards.COLUMN_RANGES[i % 5];
+          var value = Number(cell.value);
+          if (
+            cell.value === '' ||
+            !Number.isInteger(value) ||
+            value < range[0] ||
+            value > range[1]
+          ) {
+            cell.classList.add('is-invalid');
+          }
+        }
+        continue;
+      }
+      cards.push({ label: parsed.card.label, numbers: parsed.card.numbers });
+    }
+
+    if (errors.length) {
+      els.playerManualMessage.textContent = errors[0];
+      return;
+    }
+
+    var sent = Sync.playerPublishCard(cards);
+    editingCards = false;
+    els.playerManualMessage.textContent = sent
+      ? 'Sent to the host. Your cards appear here when the host accepts them.'
+      : 'The numbers could not be sent. Check the connection and try again.';
   }
 
   function readName() {
@@ -202,17 +331,18 @@
   function render() {
     if (!state || !profile) return;
 
-    var accepted =
-      own && own.status === 'accepted' && Array.isArray(own.cards) && own.cards.length > 0;
+    var accepted = !!own && own.status === 'accepted';
+    var manual = !!own && own.cardSource === 'manual';
+    var hasCards = accepted && Array.isArray(own.cards) && own.cards.length > 0;
 
     if (!accepted) {
+      editingCards = false;
       els.playerWait.hidden = false;
       els.playerLive.hidden = true;
       els.playerBoardPanel.hidden = true;
+      els.playerManual.hidden = true;
       els.playerCards.textContent = '';
-      if (own && own.status === 'accepted') {
-        els.playerWaitText.textContent = 'Your cards are being dealt. Keep this page open.';
-      } else if (own && own.status === 'rejected') {
+      if (own && own.status === 'rejected') {
         els.playerWaitText.textContent = 'The host did not accept your request this time.';
       } else {
         els.playerWaitText.textContent =
@@ -225,8 +355,24 @@
     els.playerLive.hidden = false;
     els.playerBoardPanel.hidden = false;
     renderLive();
-    renderCards({ name: own.name || profile.name, cards: own.cards });
-    announceIfWinner();
+
+    var showForm = manual && (!hasCards || editingCards);
+    els.playerManual.hidden = !showForm;
+    if (showForm) buildManualCards(false);
+
+    if (hasCards) {
+      renderCards({ name: own.name || profile.name, cards: own.cards });
+      announceIfWinner();
+      return;
+    }
+
+    els.playerCards.textContent = '';
+    var note = document.createElement('p');
+    note.className = 'player-app__bar';
+    note.textContent = manual
+      ? 'Your card numbers are not with the host yet.'
+      : 'Your cards are being dealt. Keep this page open.';
+    els.playerCards.appendChild(note);
   }
 
   function renderLive() {
@@ -270,7 +416,25 @@
 
     var bar = document.createElement('div');
     bar.className = 'player-app__bar';
-    bar.textContent = 'Game ' + state.gameNumber + ' | Your cards';
+
+    var barText = document.createElement('span');
+    barText.textContent = 'Game ' + state.gameNumber + ' | Your cards';
+    bar.appendChild(barText);
+
+    if (own.cardSource === 'manual') {
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn btn--sm';
+      edit.textContent = 'Edit my card numbers';
+      edit.addEventListener('click', function () {
+        editingCards = true;
+        buildManualCards(true);
+        render();
+        if (els.playerManual) els.playerManual.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+      bar.appendChild(edit);
+    }
+
     els.playerCards.appendChild(bar);
 
     if (state.winnerAnnounced) {

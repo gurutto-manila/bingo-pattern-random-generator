@@ -168,6 +168,69 @@
     return null;
   }
 
+  /**
+   * Validate a typed card. Each cell must sit in its own B I N G O column,
+   * numbers must be unique, and only a free centre may stay empty.
+   */
+  function parseManualCard(values, options) {
+    var freeCenter = !!(options && options.freeCenter);
+    var label = options && options.label ? String(options.label).slice(0, MAX_CARD_LABEL) : 'Card';
+    var numbers = new Array(SIZE).fill(0);
+    var errors = [];
+    var letters = ['B', 'I', 'N', 'G', 'O'];
+
+    if (!Array.isArray(values) || values.length !== SIZE) {
+      return { ok: false, errors: ['A card needs 25 positions.'], numbers: numbers };
+    }
+
+    var seen = Object.create(null);
+    for (var index = 0; index < SIZE; index++) {
+      var raw = values[index];
+      var isFree = freeCenter && index === FREE_INDEX;
+      if (raw === '' || raw === null || raw === undefined) {
+        if (isFree) continue;
+        errors.push('Cell ' + (index + 1) + ' is empty.');
+        continue;
+      }
+      var value = typeof raw === 'string' ? Number(raw.trim()) : Number(raw);
+      if (!Number.isInteger(value) || value < 1 || value > 75) {
+        errors.push('Cell ' + (index + 1) + ' must be a whole number from 1 to 75.');
+        continue;
+      }
+      var column = index % 5;
+      var range = COLUMN_RANGES[column];
+      if (value < range[0] || value > range[1]) {
+        errors.push(
+          'Cell ' + (index + 1) + ' is in the ' + letters[column] + ' column, so it must be ' +
+            range[0] + ' to ' + range[1] + '.'
+        );
+        continue;
+      }
+      if (seen[value]) {
+        errors.push('Number ' + value + ' is used more than once.');
+        continue;
+      }
+      seen[value] = true;
+      numbers[index] = value;
+    }
+
+    if (errors.length) {
+      return { ok: false, errors: errors.slice(0, 4), numbers: numbers };
+    }
+
+    return {
+      ok: true,
+      errors: [],
+      numbers: numbers,
+      card: {
+        id: 'manual-' + hashSeed(numbers.join('-')).toString(36),
+        label: label,
+        numbers: numbers,
+        freeCenter: freeCenter
+      }
+    };
+  }
+
   function normaliseName(value) {
     var name = value === null || value === undefined ? '' : String(value);
     name = name.replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -185,6 +248,7 @@
     playerCardsProgress: playerCardsProgress,
     winningCard: winningCard,
     isValidCard: isValidCard,
+    parseManualCard: parseManualCard,
     normaliseName: normaliseName
   };
 

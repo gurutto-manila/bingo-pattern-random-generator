@@ -222,6 +222,7 @@
       modalPlayers: 'modalPlayers',
       playersHint: 'playersHint',
       cardModeToggle: 'cardModeToggle',
+      cardSource: 'cardSource',
       cardsPerPlayer: 'cardsPerPlayer',
       autoDeclareToggle: 'autoDeclareToggle',
       playersPending: 'playersPending',
@@ -596,6 +597,21 @@
       syncCardModeControls();
       renderPlayers();
       showToast('Every accepted player now has ' + state.cardMode.cardsPerPlayer + ' card(s).', 'ok');
+    });
+    els.cardSource.addEventListener('change', function () {
+      var source = els.cardSource.value === 'manual' ? 'manual' : 'auto';
+      Game.setCardMode(state, { source: source });
+      persist();
+      publishAllPlayers();
+      syncCardModeControls();
+      renderPlayers();
+      renderWinnerCards();
+      showToast(
+        source === 'manual'
+          ? 'Players now type their own card numbers.'
+          : 'Players now get generated cards.',
+        'ok'
+      );
     });
     els.autoDeclareToggle.addEventListener('change', function () {
       Game.setCardMode(state, { autoDeclare: els.autoDeclareToggle.checked });
@@ -1586,12 +1602,48 @@
       status: player.status,
       cards: player.cards || [],
       gameNumber: state.gameNumber,
-      cardMode: Game.normaliseCardMode(state.cardMode)
+      cardMode: Game.normaliseCardMode(state.cardMode),
+      cardSource: Game.normaliseCardMode(state.cardMode).source,
+      cardsPerPlayer: Game.normaliseCardMode(state.cardMode).cardsPerPlayer
     });
   }
 
   function publishAllPlayers() {
-    (state.players || []).forEach(publishPlayer);
+    (state.players || []).forEach(function (player) {
+      publishPlayer(player);
+      if (HOST_SHARING && player.status === 'accepted') {
+        window.BingoLive.Sync.hostSubscribePlayer(player.id, handleCardSubmission);
+      }
+    });
+  }
+
+  /**
+   * A player typed the numbers of their physical card. Validate them, keep
+   * them on the host, and send the accepted cards back to that player only.
+   */
+  function handleCardSubmission(playerId, message) {
+    if (!HOST_SHARING) return;
+    var player = Game.findPlayer(state, playerId);
+    if (!player || player.status !== 'accepted') return;
+    var mode = Game.normaliseCardMode(state.cardMode);
+    if (mode.source !== 'manual') return;
+
+    var parsed = Game.parsePlayerCards(message && message.cards, {
+      freeCenter: !!state.freeCenter,
+      cardMode: mode
+    });
+    if (!parsed.ok) {
+      showToast(player.name + ': ' + parsed.errors[0]);
+      return;
+    }
+
+    Game.setPlayerCards(state, playerId, parsed.cards);
+    persist();
+    publishPlayer(player);
+    renderPlayers();
+    renderWinnerCards();
+    maybeAutoDeclare();
+    showToast(player.name + ' sent ' + parsed.cards.length + ' card(s).', 'ok');
   }
 
   function clearPlayerChannel(playerId) {
@@ -1614,6 +1666,7 @@
   function syncCardModeControls() {
     var mode = Game.normaliseCardMode(state.cardMode);
     els.cardModeToggle.checked = mode.enabled;
+    els.cardSource.value = mode.source;
     els.cardsPerPlayer.value = String(mode.cardsPerPlayer);
     els.autoDeclareToggle.checked = mode.autoDeclare;
   }
@@ -1701,6 +1754,14 @@
       wrap.appendChild(head);
 
       var cards = Game.playerProgress(state, player);
+      if (!cards.length) {
+        var waiting = document.createElement('div');
+        waiting.className = 'player-card-line';
+        waiting.textContent = Game.manualCards(state)
+          ? 'Waiting for the player to type their card numbers.'
+          : 'No cards yet.';
+        wrap.appendChild(waiting);
+      }
       cards.forEach(function (entry) {
         var line = document.createElement('div');
         line.className = 'player-card-line';
@@ -1736,9 +1797,15 @@
       if (!accepted.ok) return warn(accepted.message);
       persist();
       publishPlayer(accepted.player);
+      window.BingoLive.Sync.hostSubscribePlayer(accepted.player.id, handleCardSubmission);
       renderPlayers();
       renderWinnerCards();
-      showToast(accepted.player.name + ' can play now.', 'ok');
+      showToast(
+        Game.manualCards(state)
+          ? accepted.player.name + ' can play now. Ask them to type their card numbers.'
+          : accepted.player.name + ' can play now.',
+        'ok'
+      );
       return;
     }
     if (reject) {

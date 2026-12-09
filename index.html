@@ -558,15 +558,23 @@
       >
         <h2 id="playersTitle">Players</h2>
         <p class="hint" id="playersHint">
-          Share Live first. Card Mode gives every accepted player a generated card. The host
-          approves who can play.
+          Share Live first. Card Mode gives every accepted player a card. Automatic mode
+          generates the cards; Manual mode lets each player type their own physical card numbers.
+          The host approves who can play.
         </p>
 
         <div class="settings">
           <label class="switch" for="cardModeToggle">
             <input type="checkbox" id="cardModeToggle" />
             <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
-            <span class="switch__label">Card Mode — players get generated cards</span>
+            <span class="switch__label">Card Mode — every accepted player has cards</span>
+          </label>
+          <label class="winner__field">
+            <span class="label">Card source</span>
+            <select id="cardSource">
+              <option value="auto">Automatic — the host generates the cards</option>
+              <option value="manual">Manual — players type their own cards</option>
+            </select>
           </label>
           <label class="winner__field">
             <span class="label">Cards per player</span>
@@ -680,6 +688,18 @@
         <p class="hint" id="playerWaitText">
           The host must accept you before your cards appear.
         </p>
+      </section>
+
+      <section class="panel player-manual" id="playerManual" hidden>
+        <h2>Your physical card</h2>
+        <p class="hint" id="playerManualHint">
+          Type the 25 numbers of your card, then send them to the host.
+        </p>
+        <div class="player-manual__cards" id="playerManualCards"></div>
+        <p class="hint" id="playerManualMessage" role="status"></p>
+        <button type="button" class="btn btn--accent btn--wide" id="btnSaveManualCards">
+          Send card numbers
+        </button>
       </section>
 
       <section class="player-live" id="playerLive" hidden>

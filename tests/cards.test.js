@@ -251,6 +251,78 @@ module.exports = function run() {
       assert.strictEqual(progress[0].status.complete, false);
     });
 
+    test('manual cards validate the column of every cell', () => {
+      const numbers = [];
+      for (let row = 0; row < 5; row++) {
+        for (let column = 0; column < 5; column++) numbers.push(column * 15 + row + 1);
+      }
+      const parsed = Cards.parseManualCard(numbers.map(String), { label: 'Card 1' });
+      assert.strictEqual(parsed.ok, true);
+      assert.strictEqual(parsed.card.label, 'Card 1');
+      assert.strictEqual(parsed.card.numbers.length, 25);
+      assert.strictEqual(parsed.card.numbers[0], 1);
+      assert.strictEqual(parsed.card.numbers[24], 65);
+
+      const wrongColumn = numbers.slice();
+      wrongColumn[0] = 20;
+      const bad = Cards.parseManualCard(wrongColumn, {});
+      assert.strictEqual(bad.ok, false);
+      assert.ok(bad.errors[0].indexOf('B column') !== -1);
+    });
+
+    test('manual cards reject duplicates and empty cells', () => {
+      const numbers = [];
+      for (let row = 0; row < 5; row++) {
+        for (let column = 0; column < 5; column++) numbers.push(column * 15 + row + 1);
+      }
+
+      const duplicate = numbers.slice();
+      duplicate[5] = duplicate[0];
+      const dup = Cards.parseManualCard(duplicate, {});
+      assert.strictEqual(dup.ok, false);
+      assert.ok(dup.errors.join(' ').indexOf('more than once') !== -1);
+
+      const empty = numbers.slice();
+      empty[6] = '';
+      assert.strictEqual(Cards.parseManualCard(empty, {}).ok, false);
+
+      const free = numbers.slice();
+      free[12] = '';
+      assert.strictEqual(Cards.parseManualCard(free, {}).ok, false);
+      const freeOk = Cards.parseManualCard(free, { freeCenter: true });
+      assert.strictEqual(freeOk.ok, true);
+      assert.strictEqual(freeOk.card.numbers[12], 0);
+    });
+
+    test('manual card mode waits for the player and stores their cards', () => {
+      const state = Game.createState();
+      assert.strictEqual(Game.defaultCardMode().source, 'auto');
+      Game.setCardMode(state, { enabled: true, cardsPerPlayer: 2, source: 'manual' });
+      assert.strictEqual(state.cardMode.source, 'manual');
+
+      Game.addJoinRequest(state, { id: 'p1', name: 'Ana' });
+      Game.acceptPlayer(state, 'p1');
+      assert.strictEqual(state.players[0].cards.length, 0, 'no generated card in manual mode');
+
+      const numbers = [];
+      for (let row = 0; row < 5; row++) {
+        for (let column = 0; column < 5; column++) numbers.push(column * 15 + row + 1);
+      }
+      const parsed = Game.parsePlayerCards([{ numbers: numbers }], { cardMode: state.cardMode });
+      assert.strictEqual(parsed.ok, true);
+      Game.setPlayerCards(state, 'p1', parsed.cards);
+      assert.strictEqual(state.players[0].cards.length, 1);
+      assert.strictEqual(state.players[0].cards[0].label, 'Card 1');
+      assert.ok(Game.playerProgress(state, state.players[0])[0].status.required > 0);
+
+      Game.setCardMode(state, { cardsPerPlayer: 1 });
+      assert.strictEqual(state.players[0].cards.length, 1, 'kept across a game');
+
+      Game.setCardMode(state, { source: 'auto' });
+      assert.strictEqual(state.players[0].cards.length, 1, 'automatic mode deals again');
+      assert.strictEqual(state.players[0].cards[0].freeCenter, false);
+    });
+
     test('patterns ignore cells outside the mask', () => {
       const card = Cards.buildCard('mask-check', 'Card 1', false);
       const status = Cards.cardStatus(card, [card.numbers[0]], maskFor([0]), false);

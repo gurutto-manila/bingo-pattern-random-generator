@@ -24,6 +24,7 @@
   var VALID_STATUS = [STATUS_SETUP, STATUS_PLAYING];
   var VALID_MODE = ['manual', 'auto'];
   var VALID_SOURCE = ['customRandom', 'standard', 'customManual'];
+  var VALID_CARD_SOURCE = ['auto', 'manual'];
   var FREE_INDEX = Patterns.FREE_INDEX;
 
   var DEFAULT_SHORTCUTS = Object.freeze({
@@ -500,7 +501,7 @@
   /* ------------------------------------------------------------ card mode */
 
   function defaultCardMode() {
-    return { enabled: false, cardsPerPlayer: 1, autoDeclare: true };
+    return { enabled: false, cardsPerPlayer: 1, autoDeclare: true, source: 'auto' };
   }
 
   function normaliseCardMode(mode) {
@@ -510,13 +511,27 @@
     return {
       enabled: mode.enabled === true,
       cardsPerPlayer: Number.isFinite(count) ? Math.max(1, Math.min(Cards.MAX_CARDS, count)) : 1,
-      autoDeclare: mode.autoDeclare !== false
+      autoDeclare: mode.autoDeclare !== false,
+      source: mode.source === 'manual' ? 'manual' : 'auto'
     };
   }
 
+  function manualCards(state) {
+    return normaliseCardMode(state.cardMode).source === 'manual';
+  }
+
   function setCardMode(state, patch) {
-    var next = Object.assign({}, normaliseCardMode(state.cardMode), patch || {});
+    var before = normaliseCardMode(state.cardMode);
+    var next = Object.assign({}, before, patch || {});
     state.cardMode = normaliseCardMode(next);
+    if (before.source !== state.cardMode.source) {
+      // Generated cards are not the player's physical card, so a source change
+      // clears every accepted card. Automatic mode deals fresh cards at once.
+      (state.players || []).forEach(function (player) {
+        if (player.status === 'accepted') player.cards = [];
+      });
+      if (state.cardMode.source === 'auto') dealCards(state);
+    }
     return { ok: true, cardMode: state.cardMode };
   }
 
@@ -553,11 +568,17 @@
   }
 
   function dealCards(state) {
+    var mode = normaliseCardMode(state.cardMode);
     (state.players || []).forEach(function (player) {
       if (player.status !== 'accepted') return;
+      if (mode.source === 'manual') {
+        // Manual players keep the cards they typed, cut to the current limit.
+        player.cards = (player.cards || []).slice(0, mode.cardsPerPlayer);
+        return;
+      }
       player.cards = Cards.cardsFor(
         player.id + ':' + state.gameNumber,
-        normaliseCardMode(state.cardMode).cardsPerPlayer,
+        mode.cardsPerPlayer,
         !!state.freeCenter
       );
     });
@@ -567,11 +588,47 @@
     var player = findPlayer(state, playerId);
     if (!player) return { ok: false, reason: 'missing', message: 'Player not found.' };
     player.status = 'accepted';
-    player.cards = Cards.cardsFor(
-      player.id + ':' + state.gameNumber,
-      normaliseCardMode(state.cardMode).cardsPerPlayer,
-      !!state.freeCenter
-    );
+    player.cards = manualCards(state)
+      ? []
+      : Cards.cardsFor(
+          player.id + ':' + state.gameNumber,
+          normaliseCardMode(state.cardMode).cardsPerPlayer,
+          !!state.freeCenter
+        );
+    return { ok: true, player: player };
+  }
+
+  /**
+   * Validate the cards a player typed on the player screen.
+   */
+  function parsePlayerCards(input, options) {
+    var mode = normaliseCardMode(options && options.cardMode);
+    var freeCenter = !!(options && options.freeCenter);
+    var list = Array.isArray(input) ? input.slice(0, mode.cardsPerPlayer) : [];
+    if (!list.length) {
+      return { ok: false, errors: ['No card numbers were sent.'] };
+    }
+    var cards = [];
+    var errors = [];
+    list.forEach(function (entry, index) {
+      var parsed = Cards.parseManualCard(entry && entry.numbers, {
+        freeCenter: freeCenter,
+        label: 'Card ' + (index + 1)
+      });
+      if (!parsed.ok) errors = errors.concat(parsed.errors);
+      else cards.push(parsed.card);
+    });
+    if (errors.length) return { ok: false, errors: errors.slice(0, 4) };
+    return { ok: true, errors: [], cards: cards };
+  }
+
+  function setPlayerCards(state, playerId, cards) {
+    var player = findPlayer(state, playerId);
+    if (!player || player.status !== 'accepted') {
+      return { ok: false, reason: 'missing', message: 'Player not found.' };
+    }
+    if (!Array.isArray(cards)) return { ok: false, reason: 'invalid', message: 'No cards.' };
+    player.cards = cards.slice(0, normaliseCardMode(state.cardMode).cardsPerPlayer);
     return { ok: true, player: player };
   }
 
@@ -657,6 +714,7 @@
     VALID_STATUS: VALID_STATUS,
     VALID_MODE: VALID_MODE,
     VALID_SOURCE: VALID_SOURCE,
+    VALID_CARD_SOURCE: VALID_CARD_SOURCE,
     FREE_INDEX: FREE_INDEX,
     DEFAULT_SHORTCUTS: DEFAULT_SHORTCUTS,
     SHORTCUT_ACTIONS: SHORTCUT_ACTIONS,
@@ -708,6 +766,10 @@
     removePlayer: removePlayer,
     resetPlayers: resetPlayers,
     dealCards: dealCards,
+    parsePlayerCards: parsePlayerCards,
+    setPlayerCards: setPlayerCards,
+    findPlayer: findPlayer,
+    manualCards: manualCards,
     playerProgress: playerProgress,
     winningPlayerCard: winningPlayerCard,
     publicState: publicState,

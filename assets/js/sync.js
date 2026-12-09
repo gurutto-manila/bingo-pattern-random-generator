@@ -239,7 +239,35 @@
     }
   }
 
+  var hostPlayerTopics = Object.create(null);
+
+  /**
+   * Listen for the physical card numbers a player types. The host already
+   * publishes on this topic, so only messages with type "card" are used.
+   */
+  function hostSubscribePlayer(playerId, onCard) {
+    if (!hostClient || !hostRoom || !playerId) return false;
+    var topic = playerTopicFor(hostRoom, playerId);
+    if (hostPlayerTopics[topic]) return true;
+    try {
+      hostPlayerTopics[topic] = true;
+      hostClient.subscribe(topic, { qos: 0 });
+      hostClient.on('message', function (messageTopic, payload) {
+        if (messageTopic !== topic) return;
+        var parsed = safeParse(payload);
+        if (parsed && parsed.type === 'card' && typeof onCard === 'function') {
+          onCard(playerId, parsed);
+        }
+      });
+      return true;
+    } catch (error) {
+      delete hostPlayerTopics[topic];
+      return false;
+    }
+  }
+
   function hostStop() {
+    hostPlayerTopics = Object.create(null);
     if (hostClient) {
       try { hostClient.end(true); } catch (error) { /* ignore */ }
     }
@@ -342,6 +370,20 @@
     });
   }
 
+  function playerPublishCard(cards) {
+    if (!playerClient || !playerRoom || !playerProfile) return false;
+    try {
+      playerClient.publish(
+        playerTopicFor(playerRoom, playerProfile.id),
+        JSON.stringify({ type: 'card', cards: Array.isArray(cards) ? cards : [] }),
+        { qos: 1, retain: true }
+      );
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
   function playerStop() {
     clearInterval(playerTimer);
     playerTimer = null;
@@ -369,6 +411,7 @@
     hostStart: hostStart,
     hostPublish: hostPublish,
     hostSubscribeJoins: hostSubscribeJoins,
+    hostSubscribePlayer: hostSubscribePlayer,
     hostPublishPlayer: hostPublishPlayer,
     hostClearPlayer: hostClearPlayer,
     hostStop: hostStop,
@@ -378,6 +421,7 @@
     spectateStop: spectateStop,
     playerStart: playerStart,
     playerSendJoin: playerSendJoin,
+    playerPublishCard: playerPublishCard,
     playerStop: playerStop
   };
 

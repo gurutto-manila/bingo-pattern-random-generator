@@ -187,8 +187,10 @@
     for (var index = 0; index < SIZE; index++) {
       var raw = values[index];
       var isFree = freeCenter && index === FREE_INDEX;
+      // A free centre is not a typed number: the player screen leaves it empty
+      // and a card read back from the host carries 0 there.
+      if (isFree) continue;
       if (raw === '' || raw === null || raw === undefined) {
-        if (isFree) continue;
         errors.push('Cell ' + (index + 1) + ' is empty.');
         continue;
       }

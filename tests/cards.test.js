@@ -292,6 +292,14 @@ module.exports = function run() {
       const freeOk = Cards.parseManualCard(free, { freeCenter: true });
       assert.strictEqual(freeOk.ok, true);
       assert.strictEqual(freeOk.card.numbers[12], 0);
+
+      // The player screen sends the stored card back with 0 in a free centre.
+      const freeZero = numbers.slice();
+      freeZero[12] = 0;
+      const freeZeroOk = Cards.parseManualCard(freeZero, { freeCenter: true });
+      assert.strictEqual(freeZeroOk.ok, true);
+      assert.strictEqual(freeZeroOk.card.numbers[12], 0);
+      assert.strictEqual(Cards.parseManualCard(freeZero, {}).ok, false, 'no free centre means no empty cell');
     });
 
     test('manual card mode waits for the player and stores their cards', () => {

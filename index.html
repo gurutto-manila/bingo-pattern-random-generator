@@ -46,6 +46,9 @@
           <button type="button" class="btn" id="btnSettings">Settings</button>
           <button type="button" class="btn" id="btnShareLive">Share Live</button>
           <button type="button" class="btn" id="btnJoinLive">Join Live</button>
+          <button type="button" class="btn" id="btnPlayers">
+            Players <span class="btn__count" id="playerCount">0</span>
+          </button>
           <button type="button" class="btn" id="btnPresentation" aria-pressed="false">
             Presentation Mode
           </button>
@@ -353,9 +356,33 @@
       >
         <h2 id="winnerTitle">Validate Winner</h2>
         <p class="hint" id="winnerHint">
-          Enter the 25 numbers from the player's card. Every required position must already be
-          called — the master board alone is never enough.
+          Enter the 25 numbers from the player's card, or take a photo of a physical card. Every
+          required position must already be called — the master board alone is never enough.
         </p>
+        <div class="photo-check">
+          <div class="photo-check__row">
+            <button type="button" class="btn" id="btnCardPhoto">Take card photo</button>
+            <input
+              type="file"
+              id="cardPhotoInput"
+              accept="image/*"
+              capture="environment"
+              hidden
+            />
+            <button type="button" class="btn btn--accent" id="btnCheckPhoto" disabled>
+              Check photo
+            </button>
+            <span class="hint" id="photoHint">
+              Photograph the card, then tap the daubed cells in the photo.
+            </span>
+          </div>
+          <div class="photo-check__stage" id="photoStage" hidden>
+            <img class="card-photo" id="cardPhoto" alt="Photo of the player card" />
+            <div class="photo-grid" id="photoGrid" role="group" aria-label="Daubed cells"></div>
+          </div>
+        </div>
+        <h3 class="winner__subtitle">Room cards</h3>
+        <div class="winner__cards" id="winnerCards"></div>
         <div class="winner__fields">
           <label class="winner__field">
             <span class="label">Winner name</span>
@@ -467,6 +494,11 @@
             <input type="text" id="shareLink" readonly />
             <button type="button" class="btn btn--accent" id="btnCopyShareLink">Copy</button>
           </div>
+          <label class="label" for="playerLink">Player link</label>
+          <div class="count-row">
+            <input type="text" id="playerLink" readonly />
+            <button type="button" class="btn" id="btnCopyPlayerLink">Copy</button>
+          </div>
           <p class="hint">Room code: <strong id="shareCode">-</strong></p>
           <div class="share-qr" id="shareQr" aria-label="QR code for the spectator link"></div>
           <p class="hint" id="shareStatus">Broadcasting live.</p>
@@ -491,12 +523,84 @@
         aria-labelledby="joinTitle"
       >
         <h2 id="joinTitle">Join a Live Game</h2>
+        <div class="segmented" role="group" aria-label="Join as" id="joinRole">
+          <button type="button" data-join-role="spectator" aria-pressed="true">Spectator</button>
+          <button type="button" data-join-role="player" aria-pressed="false">Player</button>
+        </div>
         <label class="label" for="joinCode">Room code</label>
         <input type="text" id="joinCode" placeholder="Enter the room code" autocomplete="off" />
+        <label class="label" for="joinName" id="joinNameLabel" hidden>Your name</label>
+        <input
+          type="text"
+          id="joinName"
+          maxlength="40"
+          placeholder="Juan Dela Cruz"
+          autocomplete="nickname"
+          hidden
+        />
         <p class="hint" id="joinHint">Ask the host for the room code, or scan their QR code.</p>
         <div class="modal__actions">
           <button type="button" class="btn btn--accent" id="btnJoinSubmit">Join</button>
           <button type="button" class="btn" data-close="true">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Players and card mode -->
+    <div class="modal" id="modalPlayers" hidden>
+      <div class="modal__backdrop" data-close="true"></div>
+      <div
+        class="modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="playersTitle"
+        aria-describedby="playersHint"
+      >
+        <h2 id="playersTitle">Players</h2>
+        <p class="hint" id="playersHint">
+          Share Live first. Card Mode gives every accepted player a generated card. The host
+          approves who can play.
+        </p>
+
+        <div class="settings">
+          <label class="switch" for="cardModeToggle">
+            <input type="checkbox" id="cardModeToggle" />
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+            <span class="switch__label">Card Mode — players get generated cards</span>
+          </label>
+          <label class="winner__field">
+            <span class="label">Cards per player</span>
+            <select id="cardsPerPlayer">
+              <option value="1">1 card</option>
+              <option value="2">2 cards</option>
+              <option value="3">3 cards</option>
+              <option value="4">4 cards</option>
+              <option value="5">5 cards</option>
+            </select>
+          </label>
+          <label class="switch" for="autoDeclareToggle">
+            <input type="checkbox" id="autoDeclareToggle" />
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+            <span class="switch__label">Auto-declare the first winning card</span>
+          </label>
+        </div>
+
+        <div class="players">
+          <h3 class="players__title">
+            Waiting for approval <span class="players__count" id="pendingCount">0</span>
+          </h3>
+          <div class="players__list" id="playersPending"></div>
+          <h3 class="players__title">
+            Accepted players <span class="players__count" id="acceptedCount">0</span>
+          </h3>
+          <div class="players__list" id="playersList"></div>
+        </div>
+
+        <div class="modal__actions">
+          <button type="button" class="btn btn--danger-ghost" id="btnPlayersReset">
+            Remove all players
+          </button>
+          <button type="button" class="btn" data-close="true">Close</button>
         </div>
       </div>
     </div>
@@ -539,6 +643,52 @@
       </div>
     </div>
 
+    <!-- Player screen (?player=room) -->
+    <main class="player-app" id="playerApp" hidden>
+      <header class="player-app__head">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true">B</span>
+          <div>
+            <h1>BINGO <span>LIVE</span></h1>
+            <p>Player card</p>
+          </div>
+        </div>
+        <span class="status-pill" id="playerStatusPill">
+          <span class="status-pill__dot" aria-hidden="true"></span>
+          <span id="playerStatusText">Offline</span>
+        </span>
+      </header>
+
+      <section class="panel player-app__join" id="playerJoin" hidden>
+        <h2>Join this game</h2>
+        <p class="hint">Room <strong id="playerRoomLabel">—</strong></p>
+        <label class="label" for="playerName">Your name</label>
+        <input
+          type="text"
+          id="playerName"
+          maxlength="40"
+          placeholder="Juan Dela Cruz"
+          autocomplete="nickname"
+        />
+        <button type="button" class="btn btn--accent btn--wide" id="btnPlayerJoin">
+          Join as player
+        </button>
+      </section>
+
+      <section class="panel player-app__wait" id="playerWait" hidden>
+        <h2>Waiting for the host</h2>
+        <p class="hint" id="playerWaitText">
+          The host must accept you before your cards appear.
+        </p>
+      </section>
+
+      <section class="player-app__cards" id="playerCards"></section>
+
+      <footer class="footer">
+        <p>BINGO LIVE · Created by <strong>Machael Gregorio</strong></p>
+      </footer>
+    </main>
+
     <noscript>
       <p class="noscript">
         BINGO LIVE needs JavaScript enabled to generate patterns and call numbers.
@@ -546,10 +696,12 @@
     </noscript>
 
     <script src="assets/js/patterns.js"></script>
+    <script src="assets/js/cards.js"></script>
     <script src="assets/js/game.js"></script>
     <script src="assets/js/storage.js"></script>
     <script src="assets/js/sync.js"></script>
     <script src="assets/vendor/qrcode.js"></script>
     <script src="assets/js/app.js"></script>
+    <script src="assets/js/player.js"></script>
   </body>
 </html>

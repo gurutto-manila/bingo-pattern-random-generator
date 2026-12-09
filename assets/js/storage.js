@@ -45,6 +45,48 @@
     return shortcuts;
   }
 
+  function normaliseCards(raw) {
+    if (!Array.isArray(raw)) return [];
+    var cards = [];
+    raw.slice(0, 5).forEach(function (card) {
+      if (!isObject(card) || !Array.isArray(card.numbers) || card.numbers.length !== 25) return;
+      var numbers = card.numbers.map(function (value) {
+        return Number(value) || 0;
+      });
+      var valid = numbers.every(function (value) {
+        return Number.isInteger(value) && value >= 0 && value <= 75;
+      });
+      if (!valid) return;
+      cards.push({
+        id: String(card.id || 'card'),
+        label: String(card.label || 'Card').slice(0, 12),
+        numbers: numbers,
+        freeCenter: !!card.freeCenter
+      });
+    });
+    return cards;
+  }
+
+  function normalisePlayers(raw) {
+    if (!Array.isArray(raw)) return [];
+    var players = [];
+    raw.slice(0, Game.MAX_PLAYERS).forEach(function (player) {
+      if (!isObject(player)) return;
+      var id = typeof player.id === 'string' ? player.id.trim().slice(0, 40) : '';
+      var name = typeof player.name === 'string' ? player.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+      if (!id || !name) return;
+      var status =
+        player.status === 'accepted' || player.status === 'rejected' ? player.status : 'pending';
+      players.push({
+        id: id,
+        name: name,
+        status: status,
+        cards: status === 'accepted' ? normaliseCards(player.cards) : []
+      });
+    });
+    return players;
+  }
+
   /**
    * Validate a decoded state. Returns { ok, state, errors }.
    * A state is only restored when every field passes.
@@ -162,6 +204,9 @@
       winnerName: typeof raw.winnerName === 'string' ? raw.winnerName : '',
       prizeAmount: typeof raw.prizeAmount === 'number' ? raw.prizeAmount : 0,
       winnerAnnounced: raw.winnerAnnounced === true,
+      winnerCard: typeof raw.winnerCard === 'string' ? raw.winnerCard.slice(0, 40) : '',
+      cardMode: Game.normaliseCardMode(raw.cardMode),
+      players: normalisePlayers(raw.players),
       pattern: {
         source: raw.pattern.source,
         id: raw.pattern.id || null,

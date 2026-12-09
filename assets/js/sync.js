@@ -53,6 +53,28 @@
     return 'bingo-live/' + String(roomCode) + '/state';
   }
 
+  function joinTopicFor(roomCode) {
+    return 'bingo-live/' + String(roomCode) + '/join';
+  }
+
+  function isPlayerSearch(search) {
+    search = search || (global.location ? global.location.search : '');
+    try {
+      return !!new URLSearchParams(search).get('player');
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function playerRoomCode(search) {
+    search = search || (global.location ? global.location.search : '');
+    try {
+      return new URLSearchParams(search).get('player') || '';
+    } catch (error) {
+      return '';
+    }
+  }
+
   function isSpectatorSearch(search) {
     search = search || (global.location ? global.location.search : '');
     try {
@@ -167,12 +189,33 @@
     }
   }
 
+  var hostJoinsBound = false;
+
+  function hostSubscribeJoins(onJoin) {
+    if (!hostClient || !hostRoom || typeof onJoin !== 'function') return false;
+    var topic = joinTopicFor(hostRoom);
+    try {
+      hostClient.subscribe(topic, { qos: 0 });
+      if (hostJoinsBound) return true;
+      hostJoinsBound = true;
+      hostClient.on('message', function (messageTopic, payload) {
+        if (messageTopic !== topic) return;
+        var request = safeParse(payload);
+        if (request && request.type === 'join') onJoin(request);
+      });
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
   function hostStop() {
     if (hostClient) {
       try { hostClient.end(true); } catch (error) { /* ignore */ }
     }
     hostClient = null;
     hostRoom = null;
+    hostJoinsBound = false;
     if (hostStatusCallback) hostStatusCallback('stopped');
     hostStatusCallback = null;
   }
@@ -215,22 +258,86 @@
     spectatorClient = null;
   }
 
+  /* ------------------------------------------------------------- players */
+
+  var playerClient = null;
+  var playerRoom = null;
+  var playerProfile = null;
+  var playerTimer = null;
+
+  function playerSendJoin() {
+    if (!playerClient || !playerRoom || !playerProfile) return false;
+    try {
+      playerClient.publish(
+        joinTopicFor(playerRoom),
+        JSON.stringify({ type: 'join', id: playerProfile.id, name: playerProfile.name }),
+        { qos: 0, retain: false }
+      );
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function playerStart(roomCode, profile, onState, onStatus) {
+    playerRoom = roomCode;
+    playerProfile = profile;
+    var status = typeof onStatus === 'function' ? onStatus : function () {};
+    connectBroker(function (client) {
+      playerClient = client;
+      client.subscribe(topicFor(roomCode), { qos: 1 }, function (error) {
+        status(error ? 'error' : 'subscribed');
+      });
+      client.on('message', function (topic, payload) {
+        if (topic !== topicFor(roomCode)) return;
+        var parsed = safeParse(payload);
+        if (parsed && typeof onState === 'function') onState(parsed);
+      });
+      client.on('close', function () { status('disconnected'); });
+      client.on('reconnect', function () { status('reconnecting'); });
+      status('connected');
+      playerSendJoin();
+      clearInterval(playerTimer);
+      playerTimer = setInterval(playerSendJoin, 5000);
+    }, function () {
+      status('error');
+    });
+  }
+
+  function playerStop() {
+    clearInterval(playerTimer);
+    playerTimer = null;
+    if (playerClient) {
+      try { playerClient.end(true); } catch (error) { /* ignore */ }
+    }
+    playerClient = null;
+    playerRoom = null;
+    playerProfile = null;
+  }
+
   var api = {
     BROKERS: BROKERS,
     createRoomCode: createRoomCode,
     topicFor: topicFor,
+    joinTopicFor: joinTopicFor,
     isSpectatorSearch: isSpectatorSearch,
     spectatorRoomCode: spectatorRoomCode,
+    isPlayerSearch: isPlayerSearch,
+    playerRoomCode: playerRoomCode,
     loadMqtt: loadMqtt,
     connectBroker: connectBroker,
     safeParse: safeParse,
     hostStart: hostStart,
     hostPublish: hostPublish,
+    hostSubscribeJoins: hostSubscribeJoins,
     hostStop: hostStop,
     hostIsSharing: hostIsSharing,
     hostRoomCode: hostRoomCode,
     spectate: spectate,
-    spectateStop: spectateStop
+    spectateStop: spectateStop,
+    playerStart: playerStart,
+    playerSendJoin: playerSendJoin,
+    playerStop: playerStop
   };
 
   Live.Sync = api;

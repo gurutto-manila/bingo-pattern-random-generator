@@ -15,7 +15,7 @@ Created by **Machael Gregorio**.
 - **Pattern configuration** with Custom Random, Standard Patterns and Custom Manual, a synchronised count input and slider (1–25), Free Center, pattern gallery thumbnails and Lock Pattern.
 - **Master number board** with exactly five rows of fifteen numbers (B 1–15, I 16–30, N 31–45, G 46–60, O 61–75). Every number appears once.
 - **Presentation mode** hides configuration controls and enlarges the pattern, the current ball and the master board while keeping recent calls and progress visible. Toggle in and out at any time without resetting the game.
-- **Winner validation** against an actual player card: the master board alone never declares a winner.
+- **Winner validation** against an actual player card: the master board alone never declares a winner. Validate by typing the 25 numbers, by choosing an issued room card, or by photographing a physical card and tapping the daubed cells.
 - **Winner announcement**: after a card is verified, an optional fullscreen celebration overlay shows the winner's name, the prize amount in pesos, the game number and the locked pattern.
 - **LocalStorage recovery** with a versioned schema, full validation and a visible recovery warning that keeps a copy of unreadable data.
 - **Accessibility**: visible focus rings, labelled controls, `aria-pressed` states, screen-reader progress text, reduced-motion support and a high-contrast preference.
@@ -69,6 +69,7 @@ Coverage:
 | Storage | Round trip, exact mask recovery, corrupted JSON, invalid data, schema mismatch, preference sanitising |
 | Winner validation | Valid card, missing pattern number, called numbers outside the pattern, Free Center, duplicate card values |
 | Winner announcement | Winner name and prize validation, name cleared by a new game, prize kept, storage round trip |
+| Card mode | Column ranges, unique numbers per column, seed determinism, 1–5 cards, join approval, rejection, card win detection, fresh cards on a new game |
 | GitHub Pages | All local asset references are relative, no hardcoded username/domain, no remote dependencies |
 
 Browser QA is performed at 1920×1080, 1366×768 and mobile widths; the master board and panel grid are checked for overflow and horizontal scrolling.
@@ -111,7 +112,13 @@ Manual and automatic calls are never mixed inside an active game.
 
 ### Winner validation
 
-Open **Validate Winner**, enter the 25 numbers from the player's card and press **Check Card**. Every required position of the locked pattern must be present on the card and must have been called. Missing positions are highlighted and listed. With Free Center enabled, the centre position is not required. Manual verification by the operator is the version 1.0 method; payments, wagers, betting and prizes are out of scope.
+Open **Validate Winner** and use one of three methods:
+
+1. **Typed card** — enter the 25 numbers from the player's card and press **Check Card**. Every required position of the locked pattern must be present on the card and must have been called. Missing positions are highlighted and listed. With Free Center enabled, the centre position is not required.
+2. **Room card** — Card Mode cards appear under **Room cards**. Click a card to check it instantly against the called numbers and the locked pattern. A complete card fills the winner name and enables **Announce Winner**.
+3. **Card photo** — press **Take card photo** on a phone or tablet, photograph the physical card, then tap the daubed cells on the photo and press **Check photo**. The check confirms that the daubed shape covers every required pattern cell. It does not read the printed numbers, so type the numbers for a full number check.
+
+Payments, wagers, betting and prizes are out of scope.
 
 ### Winner announcement
 
@@ -124,6 +131,22 @@ While validating a winner, type the **winner name** and the **prize amount (₱)
 ### Presentation mode
 
 Press **Presentation Mode** (or P) to hide configuration controls and enlarge the pattern, ball and master board. Press again (or P) to return to Operator Mode. The game is never reset by switching modes. **Fullscreen** (or F) enters/exits browser fullscreen.
+
+## Card Mode, players and approval
+
+Card Mode gives every accepted player a generated 75-ball card, so a game can run without printed cards.
+
+1. Press **Share Live** and start sharing. The dialog shows a spectator link and a player link.
+2. Open **Players**, switch **Card Mode** on and choose **1–5 cards per player**. **Auto-declare the first winning card** is on by default.
+3. A player opens the player link, types a name and joins. The request appears under **Waiting for approval**.
+4. The host presses **Accept** or **Reject**. An accepted player gets the configured cards and sees them live, with called numbers marked as the host calls them.
+5. After every call the host checks all accepted cards. When a card completes the locked pattern, the winner overlay opens with the player name, the card label (`GAME #004 · CARD 2`) and the prize if one is set. The same card is never declared twice in one game.
+
+- Cards are generated from the room game number and the player id, so a new game deals fresh cards to every accepted player.
+- The player screen (`?player=<room>`) is read-only. Players cannot validate their own card; only the host can.
+- Rejected players see a message and are not added again until the host removes or accepts them.
+- Changing **cards per player** deals new cards to every accepted player.
+- The host's browser must stay open and online.
 
 ## Live spectator mode
 
@@ -159,6 +182,7 @@ State is saved automatically in LocalStorage after every change:
 - Pattern source, name, exact 25-cell mask and count
 - Highlighted cell count, Free Center
 - Called numbers in chronological order and the lock state
+- Card Mode settings, accepted players, their cards and the declared winner card
 - Sound, speech, presentation preferences and keyboard bindings
 
 The saved object is versioned (`version: 1`) and fully validated on load:
@@ -187,15 +211,19 @@ Every asset is referenced relatively (`assets/css/styles.css`, `assets/js/*.js`)
 │   ├── css/
 │   │   └── styles.css
 │   ├── js/
-│   │   ├── app.js        # dashboard controller, modals, shortcuts, exports
+│   │   ├── app.js        # dashboard controller, modals, players, photo check
+│   │   ├── cards.js      # seeded 75-ball cards and card win checks
+│   │   ├── game.js       # calling engine, locking, undo, card mode state
 │   │   ├── patterns.js   # standard masks + Web Crypto random pattern generator
-│   │   ├── game.js       # calling engine, locking, undo, winner validation
-│   │   └── storage.js    # versioned LocalStorage, validation and recovery
+│   │   ├── player.js     # player screen (?player=room) with live cards
+│   │   ├── storage.js    # versioned LocalStorage, validation and recovery
+│   │   └── sync.js       # MQTT live state, spectator and player channels
 │   └── icons/
 │       └── bingo-ball.svg
 ├── tests/
 │   ├── harness.js
 │   ├── patterns.test.js
+│   ├── cards.test.js
 │   ├── game.test.js
 │   ├── storage.test.js
 │   ├── project.test.js
@@ -212,7 +240,8 @@ The palette follows the electronic display brief: background `#101827`, panels `
 
 ## Limitations
 
-- Winner verification is manual; there is no card scanner.
+- The card photo check verifies the daubed shape only; it does not read the printed numbers.
+- Card data travels in the room state, so a technically skilled spectator of the same room could read the cards. Treat the room code like a password and use Card Mode for casual games.
 - The winner announcement is a display overlay only; it never records, pays or transfers money.
 - LocalStorage does not synchronise between devices or browsers.
 - Speech synthesis, sound and fullscreen are optional; the game keeps working when they are unavailable.

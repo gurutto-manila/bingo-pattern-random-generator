@@ -13,6 +13,7 @@ console.log('BINGO LIVE — automated test suite');
 
 require('./patterns.test.js')();
 require('./game.test.js')();
+require('./cards.test.js')();
 require('./storage.test.js')();
 require('./project.test.js')();
 

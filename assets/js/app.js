@@ -7,6 +7,7 @@
 
   var Live = window.BingoLive || {};
   var Patterns = Live.Patterns;
+  var Cards = Live.Cards;
   var Game = Live.Game;
   var Storage = Live.Storage;
 
@@ -25,6 +26,8 @@
   var countDirty = false;
   var SPECTATOR = false;
   var SPECTATOR_ROOM = '';
+  var joinRole = 'spectator';
+  var photoMarks = new Array(25).fill(false);
   var HOST_SHARING = false;
   var lastAnnouncedState = false;
   var spectatorStatus = 'idle';
@@ -47,6 +50,13 @@
   document.addEventListener('DOMContentLoaded', init);
 
   function init() {
+    if (window.BingoLive.Sync && window.BingoLive.Sync.isPlayerSearch(window.location.search)) {
+      document.body.classList.add('is-player');
+      var playerApp = document.getElementById('playerApp');
+      if (playerApp) playerApp.hidden = false;
+      return;
+    }
+
     cacheElements();
     buildPatternGrid();
     buildBoard();
@@ -206,7 +216,33 @@
       joinCode: 'joinCode',
       btnJoinSubmit: 'btnJoinSubmit',
       spectatorBadge: 'spectatorBadge',
-      liveStatus: 'liveStatus'
+      liveStatus: 'liveStatus',
+      btnPlayers: 'btnPlayers',
+      playerCount: 'playerCount',
+      modalPlayers: 'modalPlayers',
+      playersHint: 'playersHint',
+      cardModeToggle: 'cardModeToggle',
+      cardsPerPlayer: 'cardsPerPlayer',
+      autoDeclareToggle: 'autoDeclareToggle',
+      playersPending: 'playersPending',
+      playersList: 'playersList',
+      pendingCount: 'pendingCount',
+      acceptedCount: 'acceptedCount',
+      btnPlayersReset: 'btnPlayersReset',
+      joinRole: 'joinRole',
+      joinName: 'joinName',
+      joinNameLabel: 'joinNameLabel',
+      joinHint: 'joinHint',
+      playerLink: 'playerLink',
+      btnCopyPlayerLink: 'btnCopyPlayerLink',
+      btnCardPhoto: 'btnCardPhoto',
+      cardPhotoInput: 'cardPhotoInput',
+      photoStage: 'photoStage',
+      cardPhoto: 'cardPhoto',
+      photoGrid: 'photoGrid',
+      btnCheckPhoto: 'btnCheckPhoto',
+      photoHint: 'photoHint',
+      winnerCards: 'winnerCards'
     };
     Object.keys(ids).forEach(function (key) {
       els[key] = document.getElementById(ids[key]);
@@ -545,6 +581,37 @@
     els.btnCopyShareLink.addEventListener('click', copyShareLink);
     els.btnStopShare.addEventListener('click', stopSharing);
     els.btnJoinSubmit.addEventListener('click', submitJoin);
+    els.btnPlayers.addEventListener('click', openPlayers);
+    els.cardModeToggle.addEventListener('change', function () {
+      Game.setCardMode(state, { enabled: els.cardModeToggle.checked });
+      persist();
+      syncCardModeControls();
+      renderPlayers();
+    });
+    els.cardsPerPlayer.addEventListener('change', function () {
+      Game.setCardMode(state, { cardsPerPlayer: els.cardsPerPlayer.value });
+      Game.dealCards(state);
+      persist();
+      syncCardModeControls();
+      renderPlayers();
+      showToast('Every accepted player now has ' + state.cardMode.cardsPerPlayer + ' card(s).', 'ok');
+    });
+    els.autoDeclareToggle.addEventListener('change', function () {
+      Game.setCardMode(state, { autoDeclare: els.autoDeclareToggle.checked });
+      persist();
+      syncCardModeControls();
+    });
+    els.modalPlayers.addEventListener('click', onPlayersClick);
+    els.btnPlayersReset.addEventListener('click', resetPlayers);
+    els.joinRole.addEventListener('click', onJoinRoleClick);
+    els.btnCardPhoto.addEventListener('click', function () {
+      els.cardPhotoInput.click();
+    });
+    els.cardPhotoInput.addEventListener('change', onCardPhotoChosen);
+    els.photoGrid.addEventListener('click', onPhotoGridClick);
+    els.btnCheckPhoto.addEventListener('click', checkPhoto);
+    els.winnerCards.addEventListener('click', onWinnerCardsClick);
+    if (els.btnCopyPlayerLink) els.btnCopyPlayerLink.addEventListener('click', copyPlayerLink);
 
     els.modalJoin.addEventListener('click', function (event) {
       if (event.target.dataset.close) closeModal(els.modalJoin);
@@ -691,6 +758,7 @@
     renderAll();
     playCallSound();
     announce(Patterns.letterForNumber(result.number) + ' ' + result.number);
+    maybeAutoDeclare();
   }
 
   function undoCall() {
@@ -775,6 +843,7 @@
     renderRecent();
     renderBoard();
     renderConfig();
+    renderPlayers();
     renderShortcutsIfIdle();
   }
 
@@ -1168,10 +1237,13 @@
 
   function openWinner() {
     renderWinnerPreview();
+    renderWinnerCards();
+    photoMarks = new Array(Patterns.SIZE).fill(false);
+    renderPhotoGrid();
     clearCard();
     els.btnAnnounceWinner.disabled = true;
     els.winnerHint.textContent = state.locked
-      ? 'Enter the 25 numbers from the player\'s card. Every required position must already be called — the master board alone is never enough.'
+      ? 'Type the 25 numbers, click a room card, or check a card photo. Every required position must already be called — the master board alone is never enough.'
       : 'The game has not started. Start the game first so the winning pattern is locked.';
     openModal(els.modalWinner);
   }
@@ -1313,7 +1385,10 @@
     var gameLabel = 'GAME #' + String(state.gameNumber).padStart(3, '0');
 
     els.announceName.textContent = state.winnerName || 'Winner';
-    els.announceMeta.textContent = prize > 0 ? gameLabel + ' \u00b7 WINNING PRIZE' : gameLabel;
+    var metaParts = [gameLabel];
+    if (state.winnerCard) metaParts.push(String(state.winnerCard).toUpperCase());
+    if (prize > 0) metaParts.push('WINNING PRIZE');
+    els.announceMeta.textContent = metaParts.join(' \u00b7 ');
     els.announcePrize.textContent = formatPrize(prize);
     els.announcePrize.hidden = prize <= 0;
     els.announcePatternName.textContent = 'Winning Pattern: ' + state.pattern.name;
@@ -1348,6 +1423,7 @@
         if (els.shareCodeInput) els.shareCodeInput.value = code;
         updateShareUi();
         publishState();
+        window.BingoLive.Sync.hostSubscribeJoins(handleJoinRequest);
         showToast('Live sharing started.', 'ok');
       } else if (status === 'error') {
         showToast('Could not connect to a live broker.');
@@ -1357,6 +1433,21 @@
 
   function openJoin() {
     if (els.joinCode) els.joinCode.value = '';
+    joinRole = 'spectator';
+    if (els.joinName) els.joinName.value = '';
+    if (els.joinName) els.joinName.hidden = true;
+    if (els.joinNameLabel) els.joinNameLabel.hidden = true;
+    if (els.joinRole) {
+      Array.prototype.forEach.call(els.joinRole.querySelectorAll('[data-join-role]'), function (entry) {
+        entry.setAttribute(
+          'aria-pressed',
+          entry.dataset.joinRole === 'spectator' ? 'true' : 'false'
+        );
+      });
+    }
+    if (els.joinHint) {
+      els.joinHint.textContent = 'Ask the host for the room code, or scan their QR code.';
+    }
     openModal(els.modalJoin, els.joinCode);
   }
 
@@ -1371,6 +1462,23 @@
       if (els.joinHint) els.joinHint.textContent = 'Room code may only contain letters, numbers and dashes.';
       return;
     }
+
+    if (joinRole === 'player') {
+      var name = Cards.normaliseName(els.joinName.value);
+      if (!name) {
+        els.joinHint.textContent = 'Enter your name to join as a player.';
+        els.joinName.focus();
+        return;
+      }
+      try {
+        window.localStorage.setItem('bingo-live:player-name', name);
+      } catch (error) {
+        /* The player screen asks again when storage is blocked. */
+      }
+      window.location.href = window.location.pathname + '?player=' + encodeURIComponent(code);
+      return;
+    }
+
     window.location.href = window.location.pathname + '?spectate=' + encodeURIComponent(code);
   }
 
@@ -1380,6 +1488,10 @@
       els.shareCode.textContent = code;
       var link = window.location.origin + window.location.pathname + '?spectate=' + code;
       els.shareLink.value = link;
+      if (els.playerLink) {
+        els.playerLink.value =
+          window.location.origin + window.location.pathname + '?player=' + code;
+      }
       renderShareQr(link);
       els.shareStatus.textContent = HOST_SHARING
         ? 'Broadcasting live. Spectators can open the link above.'
@@ -1461,6 +1573,432 @@
   function publishState() {
     if (!HOST_SHARING) return;
     window.BingoLive.Sync.hostPublish(state);
+  }
+
+  /* -------------------------------------------------------------- players */
+
+  function openPlayers() {
+    syncCardModeControls();
+    renderPlayers();
+    var hint = HOST_SHARING
+      ? 'Share Live is on. Players join with the player link, then you accept them here.'
+      : 'Share Live first, so players can send a join request.';
+    els.playersHint.textContent = hint;
+    openModal(els.modalPlayers);
+  }
+
+  function syncCardModeControls() {
+    var mode = Game.normaliseCardMode(state.cardMode);
+    els.cardModeToggle.checked = mode.enabled;
+    els.cardsPerPlayer.value = String(mode.cardsPerPlayer);
+    els.autoDeclareToggle.checked = mode.autoDeclare;
+  }
+
+  function renderPlayers() {
+    if (!els.playersList) return;
+    var players = state.players || [];
+    var pending = players.filter(function (player) {
+      return player.status === 'pending';
+    });
+    var accepted = players.filter(function (player) {
+      return player.status === 'accepted';
+    });
+
+    if (els.playerCount) els.playerCount.textContent = String(players.length);
+    els.pendingCount.textContent = String(pending.length);
+    els.acceptedCount.textContent = String(accepted.length);
+
+    els.playersPending.textContent = '';
+    if (!pending.length) {
+      els.playersPending.appendChild(emptyRow('No join requests yet.'));
+    }
+    pending.forEach(function (player) {
+      var row = document.createElement('div');
+      row.className = 'player-row';
+
+      var name = document.createElement('span');
+      name.className = 'player-row__name';
+      name.textContent = player.name;
+
+      var actions = document.createElement('span');
+      actions.className = 'player-row__actions';
+
+      var accept = document.createElement('button');
+      accept.type = 'button';
+      accept.className = 'btn btn--accent btn--sm';
+      accept.dataset.acceptPlayer = player.id;
+      accept.textContent = 'Accept';
+
+      var reject = document.createElement('button');
+      reject.type = 'button';
+      reject.className = 'btn btn--sm';
+      reject.dataset.rejectPlayer = player.id;
+      reject.textContent = 'Reject';
+
+      actions.appendChild(accept);
+      actions.appendChild(reject);
+      row.appendChild(name);
+      row.appendChild(actions);
+      els.playersPending.appendChild(row);
+    });
+
+    els.playersList.textContent = '';
+    if (!accepted.length) {
+      els.playersList.appendChild(emptyRow('No accepted players yet.'));
+    }
+    accepted.forEach(function (player) {
+      var wrap = document.createElement('div');
+      wrap.className = 'player-block';
+
+      var head = document.createElement('div');
+      head.className = 'player-block__head';
+
+      var name = document.createElement('span');
+      name.className = 'player-row__name';
+      name.textContent = player.name;
+
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn--sm';
+      remove.dataset.removePlayer = player.id;
+      remove.textContent = 'Remove';
+
+      head.appendChild(name);
+      head.appendChild(remove);
+      wrap.appendChild(head);
+
+      var cards = Game.playerProgress(state, player);
+      cards.forEach(function (entry) {
+        var line = document.createElement('div');
+        line.className = 'player-card-line';
+        line.textContent =
+          entry.card.label +
+          ' \u00b7 ' +
+          entry.status.matched +
+          '/' +
+          entry.status.required +
+          (entry.status.complete ? ' \u00b7 BINGO' : '');
+        if (entry.status.complete) line.classList.add('is-complete');
+        wrap.appendChild(line);
+      });
+
+      els.playersList.appendChild(wrap);
+    });
+  }
+
+  function emptyRow(text) {
+    var empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = text;
+    return empty;
+  }
+
+  function onPlayersClick(event) {
+    var accept = event.target.closest('[data-accept-player]');
+    var reject = event.target.closest('[data-reject-player]');
+    var remove = event.target.closest('[data-remove-player]');
+
+    if (accept) {
+      var accepted = Game.acceptPlayer(state, accept.dataset.acceptPlayer);
+      if (!accepted.ok) return warn(accepted.message);
+      persist();
+      renderPlayers();
+      renderWinnerCards();
+      showToast(accepted.player.name + ' can play now.', 'ok');
+      return;
+    }
+    if (reject) {
+      Game.rejectPlayer(state, reject.dataset.rejectPlayer);
+      persist();
+      renderPlayers();
+      showToast('Request rejected.', 'ok');
+      return;
+    }
+    if (remove) {
+      Game.removePlayer(state, remove.dataset.removePlayer);
+      persist();
+      renderPlayers();
+      renderWinnerCards();
+    }
+  }
+
+  function resetPlayers() {
+    if (!(state.players || []).length) return warn('There are no players to remove.');
+    askConfirm({
+      title: 'Remove all players?',
+      body: 'Every pending request and accepted card is removed. The called balls stay as they are.',
+      confirmLabel: 'Remove players'
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      Game.resetPlayers(state);
+      persist();
+      renderPlayers();
+      renderWinnerCards();
+      showToast('All players removed.', 'ok');
+    });
+  }
+
+  function handleJoinRequest(request) {
+    var result = Game.addJoinRequest(state, request);
+    if (!result.ok || result.repeated) return;
+    persist();
+    renderPlayers();
+    showToast(result.player.name + ' wants to join. Open Players to accept.');
+  }
+
+  function maybeAutoDeclare() {
+    var mode = Game.normaliseCardMode(state.cardMode);
+    if (!mode.enabled || !mode.autoDeclare || state.winnerAnnounced) return;
+    var winner = Game.winningPlayerCard(state);
+    if (!winner) return;
+    // A closed announcement keeps the last name and card, so the same card is
+    // never declared twice in one game.
+    if (state.winnerName === winner.playerName && state.winnerCard === winner.card.label) return;
+
+    state.winnerName = winner.playerName;
+    state.winnerCard = winner.card.label;
+    state.winnerAnnounced = true;
+    persist();
+    renderPlayers();
+    renderAnnouncement();
+    openModal(els.modalAnnounce);
+    showToast('BINGO! ' + winner.playerName + ' on ' + winner.card.label + '.', 'ok');
+  }
+
+  /* --------------------------------------------------------- winner cards */
+
+  function renderWinnerCards() {
+    if (!els.winnerCards) return;
+    var accepted = (state.players || []).filter(function (player) {
+      return player.status === 'accepted';
+    });
+
+    els.winnerCards.textContent = '';
+    if (!accepted.length) {
+      els.winnerCards.appendChild(
+        emptyRow('No players have cards yet. Open Players, switch Card Mode on and accept a player.')
+      );
+      return;
+    }
+
+    accepted.forEach(function (player) {
+      Game.playerProgress(state, player).forEach(function (entry) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'winner-card';
+        button.dataset.playerId = player.id;
+        button.dataset.cardId = entry.card.id;
+
+        var head = document.createElement('span');
+        head.className = 'winner-card__head';
+        head.textContent =
+          player.name +
+          ' \u00b7 ' +
+          entry.card.label +
+          ' \u00b7 ' +
+          entry.status.matched +
+          '/' +
+          entry.status.required;
+
+        var grid = document.createElement('span');
+        grid.className = 'winner-card__grid';
+        var calledSet = Object.create(null);
+        state.called.forEach(function (number) {
+          calledSet[number] = true;
+        });
+        entry.card.numbers.forEach(function (number) {
+          var cell = document.createElement('span');
+          cell.className = 'winner-card__cell';
+          cell.textContent = number ? String(number) : 'FREE';
+          if (number && calledSet[number]) cell.classList.add('is-called');
+          grid.appendChild(cell);
+        });
+
+        button.appendChild(head);
+        button.appendChild(grid);
+        if (entry.status.complete) button.classList.add('is-complete');
+        els.winnerCards.appendChild(button);
+      });
+    });
+  }
+
+  function onWinnerCardsClick(event) {
+    var button = event.target.closest('.winner-card');
+    if (!button) return;
+    checkRoomCard(button.dataset.playerId, button.dataset.cardId);
+  }
+
+  function checkRoomCard(playerId, cardId) {
+    var player = (state.players || []).filter(function (entry) {
+      return entry.id === playerId;
+    })[0];
+    if (!player) return;
+    var card = (player.cards || []).filter(function (entry) {
+      return entry.id === cardId;
+    })[0];
+    if (!card) return;
+
+    els.btnAnnounceWinner.disabled = true;
+    if (!state.locked) {
+      els.winnerResult.textContent =
+        'No pattern is locked yet. Start the game before validating a card.';
+      els.winnerResult.classList.remove('is-valid');
+      els.winnerResult.classList.add('is-invalid');
+      return;
+    }
+
+    var status = Cards.cardStatus(card, state.called, state.pattern.mask, !!state.freeCenter);
+    if (!status.complete) {
+      var labels = status.missing.map(function (index) {
+        return LETTERS[Math.floor(index / 5)] + (Math.floor(index / 5) + 1);
+      });
+      els.winnerResult.textContent =
+        'Not a bingo yet \u2014 ' +
+        status.missing.length +
+        ' required position' +
+        (status.missing.length === 1 ? '' : 's') +
+        ' not called: ' +
+        labels.join(', ') +
+        '.';
+      els.winnerResult.classList.add('is-invalid');
+      els.winnerResult.classList.remove('is-valid');
+      return;
+    }
+
+    els.winnerName.value = player.name;
+    Game.setWinnerName(state, player.name);
+    state.winnerCard = card.label;
+    persist();
+    els.btnAnnounceWinner.disabled = false;
+    els.winnerResult.textContent =
+      'Valid bingo \u2014 ' +
+      player.name +
+      ', ' +
+      card.label +
+      ': all ' +
+      status.required +
+      ' numbered positions are called.';
+    els.winnerResult.classList.add('is-valid');
+    els.winnerResult.classList.remove('is-invalid');
+  }
+
+  /* --------------------------------------------------------- photo check */
+
+  function onCardPhotoChosen() {
+    var file = els.cardPhotoInput.files && els.cardPhotoInput.files[0];
+    if (!file) return;
+    try {
+      var url = URL.createObjectURL(file);
+      els.cardPhoto.src = url;
+      els.photoStage.hidden = false;
+      photoMarks = new Array(Patterns.SIZE).fill(false);
+      renderPhotoGrid();
+      els.btnCheckPhoto.disabled = false;
+      els.photoHint.textContent = 'Tap the daubed cells, then press Check photo.';
+    } catch (error) {
+      warn('The photo could not be opened.');
+    }
+  }
+
+  function renderPhotoGrid() {
+    if (!els.photoGrid) return;
+    els.photoGrid.textContent = '';
+    for (var index = 0; index < Patterns.SIZE; index++) {
+      var cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'photo-grid__cell';
+      cell.dataset.index = String(index);
+      cell.setAttribute('aria-pressed', 'false');
+      cell.setAttribute(
+        'aria-label',
+        'Row ' + (Math.floor(index / 5) + 1) + ' column ' + LETTERS[Math.floor(index / 5)]
+      );
+      if (photoMarks[index]) {
+        cell.classList.add('is-marked');
+        cell.setAttribute('aria-pressed', 'true');
+      }
+      els.photoGrid.appendChild(cell);
+    }
+  }
+
+  function onPhotoGridClick(event) {
+    var cell = event.target.closest('.photo-grid__cell');
+    if (!cell) return;
+    var index = Number(cell.dataset.index);
+    photoMarks[index] = !photoMarks[index];
+    cell.classList.toggle('is-marked', photoMarks[index]);
+    cell.setAttribute('aria-pressed', photoMarks[index] ? 'true' : 'false');
+  }
+
+  function checkPhoto() {
+    var marked = photoMarks.filter(Boolean).length;
+    if (!marked) {
+      els.photoHint.textContent = 'Tap the daubed cells on the photo first.';
+      return;
+    }
+    if (!state.locked) {
+      els.winnerResult.textContent =
+        'No pattern is locked yet. Start the game before checking a photo.';
+      els.winnerResult.classList.remove('is-valid');
+      els.winnerResult.classList.add('is-invalid');
+      return;
+    }
+
+    var required = Game.requiredNumberedCells(state);
+    var missing = required.filter(function (index) {
+      return !photoMarks[index];
+    });
+    var extra = marked - (required.length - missing.length);
+
+    if (missing.length) {
+      els.winnerResult.textContent =
+        'Photo check failed \u2014 ' +
+        missing.length +
+        ' required cell' +
+        (missing.length === 1 ? '' : 's') +
+        ' not daubed. Check the card again.';
+      els.winnerResult.classList.add('is-invalid');
+      els.winnerResult.classList.remove('is-valid');
+      els.photoHint.textContent = missing.length + ' required cell(s) still missing.';
+      return;
+    }
+
+    els.winnerResult.textContent =
+      'Photo check passed \u2014 the daubed cells match the pattern shape. ' +
+      (extra > 0 ? extra + ' extra daubed cell(s). ' : '') +
+      'Enter the card numbers for a full number check.';
+    els.winnerResult.classList.add('is-valid');
+    els.winnerResult.classList.remove('is-invalid');
+    els.photoHint.textContent = 'Shape matches. Numbers are checked by the typed card.';
+  }
+
+  function copyPlayerLink() {
+    var value = els.playerLink.value;
+    if (!value) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(function () {
+        showToast('Player link copied.', 'ok');
+      }).catch(function () {
+        els.playerLink.select();
+      });
+    } else {
+      els.playerLink.select();
+    }
+  }
+
+  function onJoinRoleClick(event) {
+    var button = event.target.closest('[data-join-role]');
+    if (!button) return;
+    joinRole = button.dataset.joinRole;
+    Array.prototype.forEach.call(els.joinRole.querySelectorAll('[data-join-role]'), function (entry) {
+      entry.setAttribute('aria-pressed', entry.dataset.joinRole === joinRole ? 'true' : 'false');
+    });
+    var isPlayer = joinRole === 'player';
+    els.joinName.hidden = !isPlayer;
+    els.joinNameLabel.hidden = !isPlayer;
+    els.joinHint.textContent = isPlayer
+      ? 'The host must accept you before your cards appear.'
+      : 'Ask the host for the room code, or scan their QR code.';
   }
 
   function handleSpectatorAnnouncement() {

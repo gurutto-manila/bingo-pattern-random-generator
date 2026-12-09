@@ -9,9 +9,14 @@
     typeof module === 'object' && module.exports
       ? require('./patterns.js')
       : global.BingoLive.Patterns;
+  var Cards =
+    typeof module === 'object' && module.exports
+      ? require('./cards.js')
+      : global.BingoLive.Cards;
 
   var MAX_NUMBER = 75;
   var MAX_WINNER_NAME = 80;
+  var MAX_PLAYERS = 60;
   var MAX_PRIZE = 10000000;
   var SCHEMA_VERSION = 1;
   var STATUS_SETUP = 'setup';
@@ -89,6 +94,9 @@
       winnerName: '',
       prizeAmount: 0,
       winnerAnnounced: false,
+      winnerCard: '',
+      cardMode: defaultCardMode(),
+      players: [],
       pattern: buildCustomPattern(12, false, null),
       prefs: defaultPrefs()
     };
@@ -225,6 +233,7 @@
   function resetGame(state) {
     state.winnerName = '';
     state.winnerAnnounced = false;
+    state.winnerCard = '';
     state.called = [];
     state.locked = false;
     state.status = STATUS_SETUP;
@@ -234,10 +243,12 @@
   function newGame(state) {
     state.winnerName = '';
     state.winnerAnnounced = false;
+    state.winnerCard = '';
     state.gameNumber = state.gameNumber + 1;
     state.called = [];
     state.locked = false;
     state.status = STATUS_SETUP;
+    dealCards(state);
     if (state.pattern.source === 'customRandom') {
       state.pattern = buildCustomPattern(state.customCount, state.freeCenter, null);
     } else if (state.pattern.source === 'standard') {
@@ -486,7 +497,116 @@
     };
   }
 
+  /* ------------------------------------------------------------ card mode */
+
+  function defaultCardMode() {
+    return { enabled: false, cardsPerPlayer: 1, autoDeclare: true };
+  }
+
+  function normaliseCardMode(mode) {
+    var base = defaultCardMode();
+    if (!mode || typeof mode !== 'object') return base;
+    var count = Math.floor(Number(mode.cardsPerPlayer));
+    return {
+      enabled: mode.enabled === true,
+      cardsPerPlayer: Number.isFinite(count) ? Math.max(1, Math.min(Cards.MAX_CARDS, count)) : 1,
+      autoDeclare: mode.autoDeclare !== false
+    };
+  }
+
+  function setCardMode(state, patch) {
+    var next = Object.assign({}, normaliseCardMode(state.cardMode), patch || {});
+    state.cardMode = normaliseCardMode(next);
+    return { ok: true, cardMode: state.cardMode };
+  }
+
+  function findPlayer(state, playerId) {
+    var list = state.players || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === playerId) return list[i];
+    }
+    return null;
+  }
+
+  function addJoinRequest(state, request) {
+    var name = Cards.normaliseName(request && request.name);
+    var id = request && typeof request.id === 'string' ? request.id.trim().slice(0, 40) : '';
+    if (!id || !name) return { ok: false, reason: 'invalid', message: 'A player needs a name.' };
+    var existing = findPlayer(state, id);
+    if (existing) {
+      if (existing.status === 'accepted') {
+        return { ok: false, reason: 'already', player: existing };
+      }
+      if (existing.status === 'rejected') {
+        return { ok: false, reason: 'rejected', player: existing };
+      }
+      existing.name = name;
+      return { ok: true, player: existing, repeated: true };
+    }
+    if ((state.players || []).length >= MAX_PLAYERS) {
+      return { ok: false, reason: 'full', message: 'The room is full.' };
+    }
+    var player = { id: id, name: name, status: 'pending', cards: [] };
+    state.players = state.players || [];
+    state.players.push(player);
+    return { ok: true, player: player };
+  }
+
+  function dealCards(state) {
+    (state.players || []).forEach(function (player) {
+      if (player.status !== 'accepted') return;
+      player.cards = Cards.cardsFor(
+        player.id + ':' + state.gameNumber,
+        normaliseCardMode(state.cardMode).cardsPerPlayer,
+        !!state.freeCenter
+      );
+    });
+  }
+
+  function acceptPlayer(state, playerId) {
+    var player = findPlayer(state, playerId);
+    if (!player) return { ok: false, reason: 'missing', message: 'Player not found.' };
+    player.status = 'accepted';
+    player.cards = Cards.cardsFor(
+      player.id + ':' + state.gameNumber,
+      normaliseCardMode(state.cardMode).cardsPerPlayer,
+      !!state.freeCenter
+    );
+    return { ok: true, player: player };
+  }
+
+  function rejectPlayer(state, playerId) {
+    var player = findPlayer(state, playerId);
+    if (!player || player.status === 'accepted') return { ok: false };
+    player.status = 'rejected';
+    player.cards = [];
+    return { ok: true, player: player };
+  }
+
+  function removePlayer(state, playerId) {
+    var before = (state.players || []).length;
+    state.players = (state.players || []).filter(function (player) {
+      return player.id !== playerId;
+    });
+    return { ok: state.players.length !== before };
+  }
+
+  function resetPlayers(state) {
+    state.players = [];
+    return { ok: true };
+  }
+
+  function playerProgress(state, player) {
+    return Cards.playerCardsProgress(player, state.called, state.pattern.mask, !!state.freeCenter);
+  }
+
+  function winningPlayerCard(state) {
+    if (!state.locked) return null;
+    return Cards.winningCard(state.players || [], state.called, state.pattern.mask, !!state.freeCenter);
+  }
+
   function summary(state) {
+    var cardMode = normaliseCardMode(state.cardMode);
     return {
       gameNumber: state.gameNumber,
       status: state.status,
@@ -501,6 +621,9 @@
       freeCenter: !!state.freeCenter,
       locked: !!state.locked,
       winnerName: state.winnerName || '',
+      winnerCard: state.winnerCard || '',
+      cardMode: cardMode,
+      players: JSON.parse(JSON.stringify(state.players || [])),
       prizeAmount: Number(state.prizeAmount) || 0,
       winnerAnnounced: !!state.winnerAnnounced,
       called: state.called.slice(),
@@ -512,6 +635,7 @@
   var api = {
     MAX_NUMBER: MAX_NUMBER,
     MAX_WINNER_NAME: MAX_WINNER_NAME,
+    MAX_PLAYERS: MAX_PLAYERS,
     MAX_PRIZE: MAX_PRIZE,
     SCHEMA_VERSION: SCHEMA_VERSION,
     STATUS_SETUP: STATUS_SETUP,
@@ -561,6 +685,17 @@
     setWinnerName: setWinnerName,
     setPrizeAmount: setPrizeAmount,
     verifyCard: verifyCard,
+    defaultCardMode: defaultCardMode,
+    normaliseCardMode: normaliseCardMode,
+    setCardMode: setCardMode,
+    addJoinRequest: addJoinRequest,
+    acceptPlayer: acceptPlayer,
+    rejectPlayer: rejectPlayer,
+    removePlayer: removePlayer,
+    resetPlayers: resetPlayers,
+    dealCards: dealCards,
+    playerProgress: playerProgress,
+    winningPlayerCard: winningPlayerCard,
     summary: summary
   };
 

@@ -592,6 +592,7 @@
       Game.setCardMode(state, { cardsPerPlayer: els.cardsPerPlayer.value });
       Game.dealCards(state);
       persist();
+      publishAllPlayers();
       syncCardModeControls();
       renderPlayers();
       showToast('Every accepted player now has ' + state.cardMode.cardsPerPlayer + ' card(s).', 'ok');
@@ -828,6 +829,7 @@
       if (!confirmed) return;
       Game.newGame(state);
       persist();
+      publishAllPlayers();
       renderAll();
       showToast('Game ' + state.gameNumber + ' ready.', 'ok');
     });
@@ -1424,6 +1426,7 @@
         updateShareUi();
         publishState();
         window.BingoLive.Sync.hostSubscribeJoins(handleJoinRequest);
+        publishAllPlayers();
         showToast('Live sharing started.', 'ok');
       } else if (status === 'error') {
         showToast('Could not connect to a live broker.');
@@ -1572,7 +1575,28 @@
 
   function publishState() {
     if (!HOST_SHARING) return;
-    window.BingoLive.Sync.hostPublish(state);
+    window.BingoLive.Sync.hostPublish(Game.publicState(state));
+  }
+
+  function publishPlayer(player) {
+    if (!HOST_SHARING || !player || !player.id) return;
+    window.BingoLive.Sync.hostPublishPlayer(player.id, {
+      type: 'player',
+      name: player.name,
+      status: player.status,
+      cards: player.cards || [],
+      gameNumber: state.gameNumber,
+      cardMode: Game.normaliseCardMode(state.cardMode)
+    });
+  }
+
+  function publishAllPlayers() {
+    (state.players || []).forEach(publishPlayer);
+  }
+
+  function clearPlayerChannel(playerId) {
+    if (!HOST_SHARING) return;
+    window.BingoLive.Sync.hostClearPlayer(playerId);
   }
 
   /* -------------------------------------------------------------- players */
@@ -1598,7 +1622,7 @@
     if (!els.playersList) return;
     var players = state.players || [];
     var pending = players.filter(function (player) {
-      return player.status === 'pending';
+      return player.status === 'pending' || player.status === 'rejected';
     });
     var accepted = players.filter(function (player) {
       return player.status === 'accepted';
@@ -1619,6 +1643,13 @@
       var name = document.createElement('span');
       name.className = 'player-row__name';
       name.textContent = player.name;
+      if (player.status === 'rejected') {
+        var tag = document.createElement('span');
+        tag.className = 'player-row__tag';
+        tag.textContent = 'rejected';
+        name.appendChild(document.createTextNode(' '));
+        name.appendChild(tag);
+      }
 
       var actions = document.createElement('span');
       actions.className = 'player-row__actions';
@@ -1628,15 +1659,17 @@
       accept.className = 'btn btn--accent btn--sm';
       accept.dataset.acceptPlayer = player.id;
       accept.textContent = 'Accept';
-
-      var reject = document.createElement('button');
-      reject.type = 'button';
-      reject.className = 'btn btn--sm';
-      reject.dataset.rejectPlayer = player.id;
-      reject.textContent = 'Reject';
-
       actions.appendChild(accept);
-      actions.appendChild(reject);
+
+      if (player.status !== 'rejected') {
+        var reject = document.createElement('button');
+        reject.type = 'button';
+        reject.className = 'btn btn--sm';
+        reject.dataset.rejectPlayer = player.id;
+        reject.textContent = 'Reject';
+        actions.appendChild(reject);
+      }
+
       row.appendChild(name);
       row.appendChild(actions);
       els.playersPending.appendChild(row);
@@ -1702,19 +1735,22 @@
       var accepted = Game.acceptPlayer(state, accept.dataset.acceptPlayer);
       if (!accepted.ok) return warn(accepted.message);
       persist();
+      publishPlayer(accepted.player);
       renderPlayers();
       renderWinnerCards();
       showToast(accepted.player.name + ' can play now.', 'ok');
       return;
     }
     if (reject) {
-      Game.rejectPlayer(state, reject.dataset.rejectPlayer);
+      var rejected = Game.rejectPlayer(state, reject.dataset.rejectPlayer);
       persist();
+      if (rejected.ok) publishPlayer(rejected.player);
       renderPlayers();
       showToast('Request rejected.', 'ok');
       return;
     }
     if (remove) {
+      clearPlayerChannel(remove.dataset.removePlayer);
       Game.removePlayer(state, remove.dataset.removePlayer);
       persist();
       renderPlayers();
@@ -1730,6 +1766,9 @@
       confirmLabel: 'Remove players'
     }).then(function (confirmed) {
       if (!confirmed) return;
+      (state.players || []).forEach(function (player) {
+        clearPlayerChannel(player.id);
+      });
       Game.resetPlayers(state);
       persist();
       renderPlayers();

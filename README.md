@@ -143,6 +143,7 @@ Card Mode gives every accepted player a generated 75-ball card, so a game can ru
 5. After every call the host checks all accepted cards. When a card completes the locked pattern, the winner overlay opens with the player name, the card label (`GAME #004 · CARD 2`) and the prize if one is set. The same card is never declared twice in one game.
 
 - Cards are generated from the room game number and the player id, so a new game deals fresh cards to every accepted player.
+- The room state that spectators receive never contains player ids or card numbers. Each accepted player gets a private card channel (`bingo-live/<room>/player/<id>`) and reads only that one.
 - The player screen (`?player=<room>`) is read-only. Players cannot validate their own card; only the host can.
 - Rejected players see a message and are not added again until the host removes or accepts them.
 - Changing **cards per player** deals new cards to every accepted player.
@@ -240,8 +241,8 @@ The palette follows the electronic display brief: background `#101827`, panels `
 
 ## Limitations
 
-- The card photo check verifies the daubed shape only; it does not read the printed numbers.
-- Card data travels in the room state, so a technically skilled spectator of the same room could read the cards. Treat the room code like a password and use Card Mode for casual games.
+- Public MQTT has no login. A person who knows a player id can subscribe to that player's card channel, and join requests are visible on the join topic. Treat the room code like a password and use Card Mode for casual games.
+- The card photo check verifies the daubed shape only. Reading the printed numbers needs a bundled OCR engine; a trial with Tesseract.js could not read real photographed cards reliably, so it is not included.
 - The winner announcement is a display overlay only; it never records, pays or transfers money.
 - LocalStorage does not synchronise between devices or browsers.
 - Speech synthesis, sound and fullscreen are optional; the game keeps working when they are unavailable.

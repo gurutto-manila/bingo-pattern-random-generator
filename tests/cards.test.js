@@ -200,6 +200,24 @@ module.exports = function run() {
       assert.strictEqual(state.players.length, 0);
     });
 
+    test('the public room state hides every player card and id', () => {
+      const state = Game.createState();
+      Game.setCardMode(state, { enabled: true, cardsPerPlayer: 2 });
+      Game.addJoinRequest(state, { id: 'secret-id-1', name: 'Ana' });
+      Game.acceptPlayer(state, 'secret-id-1');
+
+      const publicState = Game.publicState(state);
+      assert.deepStrictEqual(publicState.players, []);
+      assert.strictEqual(publicState.playerCount, 1);
+      assert.strictEqual(publicState.acceptedCount, 1);
+      const text = JSON.stringify(publicState);
+      assert.ok(!text.includes('secret-id-1'), 'player id leaked');
+      assert.ok(!text.includes('card-'), 'card data leaked');
+
+      const local = Game.summary(state);
+      assert.strictEqual(local.players[0].cards.length, 2);
+    });
+
     test('the published summary carries players, cards and the winner card', () => {
       const state = Game.createState();
       Game.addJoinRequest(state, { id: 'p1', name: 'Ana' });

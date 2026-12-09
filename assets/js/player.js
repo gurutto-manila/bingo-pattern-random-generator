@@ -15,6 +15,7 @@
   var room = '';
   var profile = null;
   var state = null;
+  var own = null;
   var status = 'idle';
   var lastAnnounced = false;
 
@@ -122,12 +123,18 @@
     els.playerWaitText.textContent =
       'You joined as ' + profile.name + '. The host must accept you before your cards appear.';
     setStatus('connecting', 'Connecting');
-    Sync.playerStart(room, profile, onState, onStatus);
+    Sync.playerStart(room, profile, onState, onOwn, onStatus);
   }
 
   function onState(next) {
     if (!next) return;
     state = next;
+    render();
+  }
+
+  function onOwn(message) {
+    if (!message || message.type !== 'player') return;
+    own = message;
     render();
   }
 
@@ -147,26 +154,26 @@
 
   function render() {
     if (!state || !profile) return;
-    var me = (state.players || []).filter(function (player) {
-      return player.id === profile.id;
-    })[0];
 
-    if (!me || me.status !== 'accepted') {
+    var accepted =
+      own && own.status === 'accepted' && Array.isArray(own.cards) && own.cards.length > 0;
+
+    if (!accepted) {
       els.playerWait.hidden = false;
       els.playerCards.textContent = '';
-      if (me && me.status === 'rejected') {
+      if (own && own.status === 'accepted') {
+        els.playerWaitText.textContent = 'Your cards are being dealt. Keep this page open.';
+      } else if (own && own.status === 'rejected') {
         els.playerWaitText.textContent = 'The host did not accept your request this time.';
-      } else if (me) {
-        els.playerWaitText.textContent =
-          'The host is checking your request. Your cards appear after approval.';
       } else {
-        els.playerWaitText.textContent = 'Waiting for the host to accept you. Keep this page open.';
+        els.playerWaitText.textContent =
+          'Waiting for the host to accept you. Keep this page open.';
       }
       return;
     }
 
     els.playerWait.hidden = true;
-    renderCards(me);
+    renderCards({ name: own.name || profile.name, cards: own.cards });
     announceIfWinner();
   }
 

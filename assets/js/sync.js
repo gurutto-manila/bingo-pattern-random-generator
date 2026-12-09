@@ -57,6 +57,10 @@
     return 'bingo-live/' + String(roomCode) + '/join';
   }
 
+  function playerTopicFor(roomCode, playerId) {
+    return 'bingo-live/' + String(roomCode) + '/player/' + String(playerId);
+  }
+
   function isPlayerSearch(search) {
     search = search || (global.location ? global.location.search : '');
     try {
@@ -191,6 +195,32 @@
 
   var hostJoinsBound = false;
 
+  function hostPublishPlayer(playerId, payload) {
+    if (!hostClient || !hostRoom || !playerId) return false;
+    try {
+      hostClient.publish(playerTopicFor(hostRoom, playerId), JSON.stringify(payload), {
+        retain: true,
+        qos: 1
+      });
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function hostClearPlayer(playerId) {
+    if (!hostClient || !hostRoom || !playerId) return false;
+    try {
+      hostClient.publish(playerTopicFor(hostRoom, playerId), '', {
+        retain: true,
+        qos: 1
+      });
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
   function hostSubscribeJoins(onJoin) {
     if (!hostClient || !hostRoom || typeof onJoin !== 'function') return false;
     var topic = joinTopicFor(hostRoom);
@@ -279,19 +309,27 @@
     }
   }
 
-  function playerStart(roomCode, profile, onState, onStatus) {
+  function playerStart(roomCode, profile, onState, onOwn, onStatus) {
     playerRoom = roomCode;
     playerProfile = profile;
     var status = typeof onStatus === 'function' ? onStatus : function () {};
+    var stateTopic = topicFor(roomCode);
+    var ownTopic = playerTopicFor(roomCode, profile ? profile.id : '');
     connectBroker(function (client) {
       playerClient = client;
-      client.subscribe(topicFor(roomCode), { qos: 1 }, function (error) {
+      client.subscribe(stateTopic, { qos: 1 });
+      client.subscribe(ownTopic, { qos: 1 }, function (error) {
         status(error ? 'error' : 'subscribed');
       });
       client.on('message', function (topic, payload) {
-        if (topic !== topicFor(roomCode)) return;
         var parsed = safeParse(payload);
-        if (parsed && typeof onState === 'function') onState(parsed);
+        if (!parsed) return;
+        if (topic === ownTopic) {
+          if (typeof onOwn === 'function') onOwn(parsed);
+          return;
+        }
+        if (topic !== stateTopic) return;
+        if (typeof onState === 'function') onState(parsed);
       });
       client.on('close', function () { status('disconnected'); });
       client.on('reconnect', function () { status('reconnecting'); });
@@ -320,6 +358,7 @@
     createRoomCode: createRoomCode,
     topicFor: topicFor,
     joinTopicFor: joinTopicFor,
+    playerTopicFor: playerTopicFor,
     isSpectatorSearch: isSpectatorSearch,
     spectatorRoomCode: spectatorRoomCode,
     isPlayerSearch: isPlayerSearch,
@@ -330,6 +369,8 @@
     hostStart: hostStart,
     hostPublish: hostPublish,
     hostSubscribeJoins: hostSubscribeJoins,
+    hostPublishPlayer: hostPublishPlayer,
+    hostClearPlayer: hostClearPlayer,
     hostStop: hostStop,
     hostIsSharing: hostIsSharing,
     hostRoomCode: hostRoomCode,

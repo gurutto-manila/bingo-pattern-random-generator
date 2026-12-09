@@ -605,6 +605,20 @@
     return Cards.winningCard(state.players || [], state.called, state.pattern.mask, !!state.freeCenter);
   }
 
+  /**
+   * The state sent to the room. Player ids and cards stay on the host and
+   * travel only to the player's own topic.
+   */
+  function publicState(state) {
+    var copy = JSON.parse(JSON.stringify(state));
+    copy.players = [];
+    copy.playerCount = (state.players || []).length;
+    copy.acceptedCount = (state.players || []).filter(function (player) {
+      return player.status === 'accepted';
+    }).length;
+    return copy;
+  }
+
   function summary(state) {
     var cardMode = normaliseCardMode(state.cardMode);
     return {
@@ -696,6 +710,7 @@
     dealCards: dealCards,
     playerProgress: playerProgress,
     winningPlayerCard: winningPlayerCard,
+    publicState: publicState,
     summary: summary
   };
 
